@@ -35,3 +35,24 @@ def clean_orders(df, log=None):
     df = df[~bad].copy()
     log.append(count_row(df, "step 4: impossible"))
     return df
+
+def flag_outliers(train, test):
+    """Mark unusual order values using limits learned from train only."""
+    q1 = train["order_value_inr"].quantile(0.25)
+    q3 = train["order_value_inr"].quantile(0.75)
+    low, high = q1 - 1.5 * (q3 - q1), q3 + 1.5 * (q3 - q1)
+    train, test = train.copy(), test.copy()
+    for part in (train, test):
+        outside = (part["order_value_inr"] < low) | (part["order_value_inr"] > high)
+        part["is_value_outlier"] = outside.astype(int)
+    return train, test
+
+
+def impute_train_test(train, test):
+    """Fill blanks using values learned from train only."""
+    fill = train[["distance_km", "prep_time_min", "rider_load"]].median().to_dict()
+    fill["weather"] = train["weather"].mode()[0]
+    train, test = train.fillna(fill), test.fillna(fill)
+    assert train.isna().sum().sum() == 0
+    assert test.isna().sum().sum() == 0
+    return train, test
