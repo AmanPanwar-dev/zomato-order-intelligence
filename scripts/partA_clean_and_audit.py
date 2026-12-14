@@ -103,3 +103,41 @@ with open("docs/partA_notes.md", encoding="utf-8") as f:
     notes = f.read()
 with open("reports/partA_data_audit.md", "a", encoding="utf-8") as f:
     f.write("\n## NumPy check\n\n" + result + "\n\n" + notes + "\n")
+
+
+# ---- exploring the training data ----
+skew = pd.DataFrame(
+    [(c, data[c].skew(), np.log(data[c]).skew())
+     for c in ["delivery_time_min", "order_value_inr"]],
+    columns=["column", "skew_before_log", "skew_after_log"],
+)
+
+# leave out ID numbers, the target itself, and things known only after the order
+skip = ["order_id", "customer_id", "restaurant_id", "delivery_time_min", "cancelled", "refund_issued"]
+corr = merged.select_dtypes("number").drop(columns=skip).corrwith(merged["delivery_time_min"])
+top3 = corr.loc[corr.abs().sort_values(ascending=False).index[:3]]
+top3 = top3.rename_axis("feature").reset_index(name="correlation")
+
+# data quality: count the defects in the original file (copies removed)
+d = raw.drop_duplicates()
+bad_values = (d["items"] == 0) | (d["distance_km"] < 0)
+blank = d[["distance_km", "prep_time_min", "rider_load", "weather"]].isna().any(axis=1)
+blank = blank | (d["weather"] == "NA")
+messy = (d["order_ts"].str.contains("/")
+         | ~d["city"].isin(list(cities))
+         | d["order_value_inr"].astype(str).str.startswith("INR"))
+late = ~df["order_ts"].between("2026-01-01 00:00", "2026-04-30 23:59")
+
+quality = pd.DataFrame([
+    ("accuracy", "0 items or negative distance", bad_values.sum(), "step 4"),
+    ("completeness", "blank cells and the text NA", blank.sum(), "step 2 marks NA; filled after the split"),
+    ("consistency", "two date formats, city spellings, values as text", messy.sum(), "steps 2 and 3"),
+    ("timeliness", "dates outside the window (none found)", late.sum(), "no fix needed"),
+], columns=["dimension", "defect", "rows_affected", "fixed_by"])
+
+text = ("\n## Skewness\n\n" + to_table(skew)
+        + "\n\n## Top 3 features linked to delivery time\n\n" + to_table(top3)
+        + "\n\n## Data quality\n\n" + to_table(quality) + "\n")
+with open("reports/partA_data_audit.md", "a", encoding="utf-8") as f:
+    f.write(text)
+print(text)

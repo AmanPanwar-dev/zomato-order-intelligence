@@ -52,3 +52,30 @@ NumPy and pandas agree. Largest difference: 1.07e-13
 ## What I noticed
 
 When it rains, delivery takes about 57 minutes. Clear days take about about 51 minutes, but heavy rain takes about 66 minutes. The no. of cancellations increases to about 12-16% in heavy rain, also the five cities look similar, because in each one about 3 out of 10 orders take more than an hour.
+
+Order value is very skewed because a few orders are very large.
+The thing most linked to delivery time is distance, so farther orders usually take longer.
+
+## Skewness
+
+| column | skew_before_log | skew_after_log |
+|---|---|---|
+| delivery_time_min | 0.717 | -0.089 |
+| order_value_inr | 10.578 | 0.667 |
+
+## Top 3 features linked to delivery time
+
+| feature | correlation |
+|---|---|
+| distance_km | 0.782 |
+| prep_time_min | 0.37 |
+| avg_prep_min | 0.331 |
+
+## Data quality
+
+| dimension | defect | rows_affected | fixed_by |
+|---|---|---|---|
+| accuracy | 0 items or negative distance | 40 | step 4 |
+| completeness | blank cells and the text NA | 1382 | step 2 marks NA; filled after the split |
+| consistency | two date formats, city spellings, values as text | 4408 | steps 2 and 3 |
+| timeliness | dates outside the window (none found) | 0 | no fix needed |
