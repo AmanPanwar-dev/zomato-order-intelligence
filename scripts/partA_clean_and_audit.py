@@ -40,3 +40,37 @@ with open("reports/partA_data_audit.md", "w") as f:
 
 print("\n".join(lines))
 print("cleaned rows:", len(df))
+
+# ---- combine the tables (training data only) ----
+data = pd.read_csv("data/train_imputed.csv")
+restaurants = pd.read_csv("data/restaurants.csv")
+customers = pd.read_csv("data/customers.csv").drop(columns="city")
+
+merged = data.merge(restaurants, on="restaurant_id", how="left", indicator="_merge_restaurant")
+merged = merged.merge(customers, on="customer_id", how="left", indicator="_merge_customer")
+assert (merged["_merge_restaurant"] != "left_only").all()
+assert (merged["_merge_customer"] != "left_only").all()
+
+by_city_weather = merged.groupby(["city", "weather"]).agg(
+    mean_minutes=("delivery_time_min", "mean"),
+    orders=("order_id", "count"),
+    cancel_rate=("cancelled", "mean"),
+).reset_index()
+
+slow = merged.assign(over_60=merged["delivery_time_min"] > 60)
+pct_over_60 = slow.groupby("city").agg(percent_over_60=("over_60", "mean")).reset_index()
+pct_over_60["percent_over_60"] *= 100
+
+
+def to_table(t):
+    lines = ["| " + " | ".join(t.columns) + " |", "|---" * len(t.columns) + "|"]
+    for row in t.round(3).itertuples(index=False):
+        lines.append("| " + " | ".join(str(v) for v in row) + " |")
+    return "\n".join(lines)
+
+
+text = ("\n## Delivery by city and weather\n\n" + to_table(by_city_weather)
+        + "\n\n## Orders taking over 60 minutes\n\n" + to_table(pct_over_60) + "\n")
+with open("reports/partA_data_audit.md", "a") as f:
+    f.write(text)
+print(text)
