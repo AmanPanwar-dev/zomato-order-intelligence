@@ -74,3 +74,32 @@ text = ("\n## Delivery by city and weather\n\n" + to_table(by_city_weather)
 with open("reports/partA_data_audit.md", "a") as f:
     f.write(text)
 print(text)
+
+# ---- NumPy check: the same answers, calculated another way ----
+import numpy as np
+
+minutes = data["delivery_time_min"].to_numpy()
+city = data["city"].to_numpy(dtype=str)
+weather = data["weather"].to_numpy(dtype=str)
+cities, weathers = np.unique(city), np.unique(weather)
+
+in_city = city[:, None] == cities            # True/False: is this order in this city?
+in_weather = weather[:, None] == weathers    # True/False: did it have this weather?
+
+np_pct = 100 * (in_city & (minutes > 60)[:, None]).sum(axis=0) / in_city.sum(axis=0)
+cell = in_city[:, :, None] & in_weather[:, None, :]
+np_matrix = (cell * minutes[:, None, None]).sum(axis=0) / cell.sum(axis=0)
+
+pd_pct = pct_over_60.set_index("city").loc[cities, "percent_over_60"].to_numpy()
+pd_matrix = by_city_weather.pivot(index="city", columns="weather", values="mean_minutes")
+pd_matrix = pd_matrix.loc[cities, weathers].to_numpy()
+
+gap = max(np.abs(np_pct - pd_pct).max(), np.abs(np_matrix - pd_matrix).max())
+assert gap <= 1e-6
+result = f"NumPy and pandas agree. Largest difference: {gap:.2e}"
+print(result)
+
+with open("docs/partA_notes.md", encoding="utf-8") as f:
+    notes = f.read()
+with open("reports/partA_data_audit.md", "a", encoding="utf-8") as f:
+    f.write("\n## NumPy check\n\n" + result + "\n\n" + notes + "\n")

@@ -45,6 +45,10 @@ Rows flagged as value outliers: train 124, test 30 (rows are kept).
 | Mumbai | 30.109 |
 | Pune | 30.02 |
 
+## NumPy check
+
+NumPy and pandas agree. Largest difference: 1.07e-13
+
 ## What I noticed
 
 When it rains, delivery takes about 57 minutes. Clear days take about about 51 minutes, but heavy rain takes about 66 minutes. The no. of cancellations increases to about 12-16% in heavy rain, also the five cities look similar, because in each one about 3 out of 10 orders take more than an hour.
