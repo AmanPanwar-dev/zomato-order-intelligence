@@ -79,3 +79,76 @@ The thing most linked to delivery time is distance, so farther orders usually ta
 | completeness | blank cells and the text NA | 1382 | step 2 marks NA; filled after the split |
 | consistency | two date formats, city spellings, values as text | 4408 | steps 2 and 3 |
 | timeliness | dates outside the window (none found) | 0 | no fix needed |
+
+## Hypothesis tests (significance level 0.05)
+
+### Normality: clear
+
+- H0: delivery time is normal
+- H1: it is not normal
+- Shapiro-Wilk W statistic = 0.9658, p-value = 2.17e-09
+- Result: reject H0
+
+### Normality: rain
+
+- H0: delivery time is normal
+- H1: it is not normal
+- Shapiro-Wilk W statistic = 0.9823, p-value = 9.23e-06
+- Result: reject H0
+
+### Test 1: clear vs rain
+
+- H0: neither group tends to have longer times
+- H1: one group tends to have longer times
+- Mann-Whitney U statistic = 5216525.0000, p-value = 3.27e-65
+- Result: reject H0
+- Why this test: at least one sample was not normal.
+
+### Test 2: cities
+
+- H0: all cities have the same distribution
+- H1: at least one city differs
+- Kruskal-Wallis H statistic = 2.9936, p-value = 0.559
+- Result: fail to reject H0
+
+### Test 3: payment and cancellation
+
+- H0: they are independent
+- H1: they are related
+- Chi-square statistic = 182.2249, p-value = 2.92e-39
+- Result: reject H0
+
+Observed counts
+
+| payment_mode | completed | cancelled |
+|---|---|---|
+| card | 1841 | 96 |
+| cod | 1574 | 247 |
+| upi | 4653 | 245 |
+| wallet | 874 | 38 |
+
+Expected counts
+
+| payment_mode | completed | cancelled |
+|---|---|---|
+| card | 1810.269 | 126.731 |
+| cod | 1701.858 | 119.142 |
+| upi | 4577.541 | 320.459 |
+| wallet | 852.331 | 59.669 |
+
+A link does not prove that payment mode causes cancellation, because something else could be behind both.
+
+### Test 4: 95% confidence interval
+
+Mean = 53.917 minutes, interval = 53.625 to 54.208.
+If we repeated the sampling many times, about 95% of intervals built this way would contain the true mean.
+Type I error (test 1): saying clear and rain differ when they really do not.
+Type II error (test 1): missing a real difference between clear and rain.
+
+## Business decisions
+
+- Test 1: When it rains, the app shows longer delivery time.
+- Test 2: Since the cities look alike, the company does not need, for now, separate delivery rules for each city.
+- Test 3: For cash on delivery orders, the team could send a confirmation message before cooking starts.
+- Test 4: A typical delivery takes about 54 minutes, so the business can use this to plan riders.
+

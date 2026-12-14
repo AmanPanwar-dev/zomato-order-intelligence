@@ -141,3 +141,77 @@ text = ("\n## Skewness\n\n" + to_table(skew)
 with open("reports/partA_data_audit.md", "a", encoding="utf-8") as f:
     f.write(text)
 print(text)
+
+# ---- four hypothesis tests (training data only) ----
+from scipy import stats
+
+alpha = 0.05
+out = ["", "## Hypothesis tests (significance level 0.05)"]
+
+
+def report(title, h0, h1, name, stat, p):
+    verdict = "reject H0" if p < alpha else "fail to reject H0"
+    out.extend(["", "### " + title, "", "- H0: " + h0, "- H1: " + h1,
+                f"- {name} statistic = {stat:.4f}, p-value = {p:.3g}",
+                "- Result: " + verdict])
+
+
+clear = data.loc[data["weather"] == "clear", "delivery_time_min"]
+rain = data.loc[data["weather"] == "rain", "delivery_time_min"]
+
+# test 1: is the data bell-shaped, and do clear and rain differ?
+normal = True
+for label, group in [("clear", clear), ("rain", rain)]:
+    s, p = stats.shapiro(group.sample(500, random_state=42))
+    report("Normality: " + label, "delivery time is normal", "it is not normal", "Shapiro-Wilk W", s, p)
+    normal = normal and p >= alpha
+
+if normal:
+    s, p = stats.ttest_ind(clear, rain)
+    report("Test 1: clear vs rain", "mean times are equal", "mean times differ", "t-test t", s, p)
+    out.append("- Why this test: both samples looked normal.")
+else:
+    s, p = stats.mannwhitneyu(clear, rain)
+    report("Test 1: clear vs rain", "neither group tends to have longer times",
+           "one group tends to have longer times", "Mann-Whitney U", s, p)
+    out.append("- Why this test: at least one sample was not normal.")
+
+# test 2: do the five cities differ?
+groups = [g["delivery_time_min"] for _, g in data.groupby("city")]
+if normal:
+    s, p = stats.f_oneway(*groups)
+    report("Test 2: cities", "all city means are equal", "at least one differs", "ANOVA F", s, p)
+else:
+    s, p = stats.kruskal(*groups)
+    report("Test 2: cities", "all cities have the same distribution",
+           "at least one city differs", "Kruskal-Wallis H", s, p)
+
+# test 3: are payment mode and cancellation linked?
+observed = pd.crosstab(data["payment_mode"], data["cancelled"])
+s, p, dof, expected = stats.chi2_contingency(observed)
+report("Test 3: payment and cancellation", "they are independent", "they are related", "Chi-square", s, p)
+expected = pd.DataFrame(expected, index=observed.index, columns=observed.columns)
+for label, table in [("Observed counts", observed), ("Expected counts", expected)]:
+    table = table.rename(columns={0: "completed", 1: "cancelled"}).reset_index()
+    out.extend(["", label, "", to_table(table)])
+out.extend(["", "A link does not prove that payment mode causes cancellation, "
+                "because something else could be behind both."])
+
+# test 4: 95 percent confidence interval
+mean = data["delivery_time_min"].mean()
+margin = 1.96 * data["delivery_time_min"].std() / np.sqrt(len(data))
+out.extend(["", "### Test 4: 95% confidence interval", "",
+            f"Mean = {mean:.3f} minutes, interval = {mean - margin:.3f} to {mean + margin:.3f}.",
+            "If we repeated the sampling many times, about 95% of intervals built this way "
+            "would contain the true mean.",
+            "Type I error (test 1): saying clear and rain differ when they really do not.",
+            "Type II error (test 1): missing a real difference between clear and rain."])
+
+if os.path.exists("docs/partA_decisions.md"):
+    with open("docs/partA_decisions.md", encoding="utf-8") as f:
+        out.extend(["", f.read()])
+
+text = "\n".join(out) + "\n"
+with open("reports/partA_data_audit.md", "a", encoding="utf-8") as f:
+    f.write(text)
+print(text)
