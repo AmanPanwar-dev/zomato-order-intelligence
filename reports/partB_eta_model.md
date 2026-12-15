@@ -118,6 +118,49 @@ models/eta_pipeline.joblib: 0.00 MB, SHA-256 7c82e2f104273fecd7ce66ffee50c859fbb
 A model file must never be loaded from an untrusted source, because loading can run code.
 First five test predictions from the reloaded file: [49.3, 57.1, 58.8, 35.5, 58.7]
 
+## Leakage register: columns of orders.csv
+
+| column | used? | reason |
+|---|---|---|
+| order_id | no | just an identifier, it carries no information about the order |
+| customer_id | no | an identifier; customer details are not used in this model |
+| restaurant_id | joined | used to attach restaurant details and the restaurant order count |
+| delivery_time_min | no | it is the target we predict |
+| cancelled | no | known only after the order ends, so it would be cheating |
+| refund_issued | no | recorded after the order outcome, so it would be cheating |
+| prep_time_min | yes | see the decision below |
+| rider_load | yes | see the decision below |
+| all other columns | yes | known when the order is placed |
+
+**Decision for prep_time_min:** kept. We treat it as the kitchen's prep-time estimate, which is available once the restaurant accepts the order, and we show the delivery time after that point. If the estimate had to be shown before the restaurant accepts, this column would have to be removed and the model retrained.
+
+**Decision for rider_load:** kept. The number of orders already assigned to the rider is known when a rider is assigned, and we show the estimate after that point.
+
+The serving feature list in Part E follows these two decisions.
+
+## Residuals on the test set (actual minus predicted)
+
+Mean = -0.050 minutes, standard deviation = 4.914 minutes.
+
+## RMSE by city
+
+| group | orders | RMSE (min) | residual std (min) |
+|---|---|---|---|
+| Bengaluru | 518 | 4.618 | 4.622 |
+| Delhi | 450 | 4.735 | 4.740 |
+| Hyderabad | 426 | 4.920 | 4.926 |
+| Mumbai | 525 | 4.818 | 4.823 |
+| Pune | 473 | 5.463 | 5.455 |
+
+## RMSE by distance band (cut points 3 km and 6 km)
+
+| group | orders | RMSE (min) | residual std (min) |
+|---|---|---|---|
+| short (up to 3 km) | 950 | 3.593 | 3.591 |
+| medium (3 to 6 km) | 866 | 4.151 | 4.153 |
+| long (over 6 km) | 485 | 5.228 | 5.233 |
+| distance missing | 91 | 13.792 | 13.828 |
+
 ## What I noticed (nearest neighbours and coefficients)
 
 **1. What happens to the error as k gets too small or too big?**
@@ -139,3 +182,7 @@ The out-of-bag R2 and the practice-quiz R2 are close to each other, which means 
 **Question 5: Which model won, did it meet the 30% target, and why can we trust the test result?**
 
 Lasso won because it had the lowest cross-validation error (4.794), though Ridge, ElasticNet and plain linear regression were almost tied with it. On the test set its error was 4.914 minutes, against 14.750 for the baseline, which is a 66.7% reduction, so it clearly meets the 30% target. The test result can be trusted because the test set was not used to pick the model or the settings. It was used only once, after the choice was made.
+
+**Question 6: Do errors grow with distance, how should the estimate be shown, and what are the model's limits?**
+
+Yes, the error grows with distance: about 3.6 minutes for short orders, 4.2 for medium and 5.2 for long ones. So the app should not show one exact time. It is better to show a range, such as "45 to 55 minutes", and to make the range wider for long-distance orders. A typical estimate is off by about 5 minutes. The model is least reliable when the distance is missing (about 13.8 minutes off), because we then have to guess the strongest clue, and it is also weaker for long distances and in Pune (5.5 minutes). The prep_time_min and rider_load clues are used on the assumption that they are known when the estimate is shown.

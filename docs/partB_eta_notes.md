@@ -19,3 +19,7 @@ The out-of-bag R2 and the practice-quiz R2 are close to each other, which means 
 **Question 5: Which model won, did it meet the 30% target, and why can we trust the test result?**
 
 Lasso won because it had the lowest cross-validation error (4.794), though Ridge, ElasticNet and plain linear regression were almost tied with it. On the test set its error was 4.914 minutes, against 14.750 for the baseline, which is a 66.7% reduction, so it clearly meets the 30% target. The test result can be trusted because the test set was not used to pick the model or the settings. It was used only once, after the choice was made.
+
+**Question 6: Do errors grow with distance, how should the estimate be shown, and what are the model's limits?**
+
+Yes, the error grows with distance: about 3.6 minutes for short orders, 4.2 for medium and 5.2 for long ones. So the app should not show one exact time. It is better to show a range, such as "45 to 55 minutes", and to make the range wider for long-distance orders. A typical estimate is off by about 5 minutes. The model is least reliable when the distance is missing (about 13.8 minutes off), because we then have to guess the strongest clue, and it is also weaker for long distances and in Pune (5.5 minutes). The prep_time_min and rider_load clues are used on the assumption that they are known when the estimate is shown.

@@ -311,6 +311,54 @@ with open("reports/partB_eta_model.md", "a", encoding="utf-8") as f:
     f.write("\n".join(more) + "\n")
 print("\n".join(more))
 
+# ---- leakage register, residuals and segment errors (test set, reporting only) ----
+register = [
+    "", "## Leakage register: columns of orders.csv", "",
+    "| column | used? | reason |", "|---|---|---|",
+    "| order_id | no | just an identifier, it carries no information about the order |",
+    "| customer_id | no | an identifier; customer details are not used in this model |",
+    "| restaurant_id | joined | used to attach restaurant details and the restaurant order count |",
+    "| delivery_time_min | no | it is the target we predict |",
+    "| cancelled | no | known only after the order ends, so it would be cheating |",
+    "| refund_issued | no | recorded after the order outcome, so it would be cheating |",
+    "| prep_time_min | yes | see the decision below |",
+    "| rider_load | yes | see the decision below |",
+    "| all other columns | yes | known when the order is placed |",
+    "",
+    "**Decision for prep_time_min:** kept. We treat it as the kitchen's prep-time estimate, "
+    "which is available once the restaurant accepts the order, and we show the delivery time "
+    "after that point. If the estimate had to be shown before the restaurant accepts, this "
+    "column would have to be removed and the model retrained.",
+    "",
+    "**Decision for rider_load:** kept. The number of orders already assigned to the rider is "
+    "known when a rider is assigned, and we show the estimate after that point.",
+    "",
+    "The serving feature list in Part E follows these two decisions.",
+]
+
+resid = test[target].to_numpy() - test_pred          # actual minus predicted
+seg = test.assign(resid=resid)
+labels = ["short (up to 3 km)", "medium (3 to 6 km)", "long (over 6 km)"]
+seg["band"] = pd.cut(seg["distance_km"], bins=[0, 3, 6, np.inf], labels=labels)
+
+
+def seg_row(label, g):
+    r = g["resid"].to_numpy()
+    return f"| {label} | {len(g)} | {np.sqrt(np.mean(r ** 2)):.3f} | {r.std(ddof=1):.3f} |"
+
+
+head = ["| group | orders | RMSE (min) | residual std (min) |", "|---|---|---|---|"]
+more = register + ["", "## Residuals on the test set (actual minus predicted)", "",
+                   f"Mean = {resid.mean():.3f} minutes, standard deviation = {resid.std(ddof=1):.3f} minutes.",
+                   "", "## RMSE by city", ""] + head
+more += [seg_row(c, g) for c, g in seg.groupby("city")]
+more += ["", "## RMSE by distance band (cut points 3 km and 6 km)", ""] + head
+more += [seg_row(b, seg[seg["band"] == b]) for b in labels]
+more += [seg_row("distance missing", seg[seg["distance_km"].isna()])]
+with open("reports/partB_eta_model.md", "a", encoding="utf-8") as f:
+    f.write("\n".join(more) + "\n")
+print("\n".join(more))
+
 # ---- keep this block LAST: it adds your own notes to the report ----
 with open("docs/partB_eta_notes.md", encoding="utf-8") as f:
     notes = f.read()
