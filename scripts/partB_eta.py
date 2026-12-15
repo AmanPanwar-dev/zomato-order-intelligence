@@ -58,3 +58,42 @@ lines = [
 with open("reports/partB_eta_model.md", "w", encoding="utf-8") as f:
     f.write("\n".join(lines) + "\n")
 print("\n".join(lines))
+
+# ---- k-nearest neighbours (choose k by 5-fold cross-validation) ----
+from sklearn.model_selection import KFold, cross_val_score
+from sklearn.neighbors import KNeighborsRegressor
+
+cv = KFold(n_splits=5, shuffle=True, random_state=42)
+
+
+def make_knn(k):
+    return Pipeline([
+        ("features", FunctionTransformer(build_features, kw_args={"freq_counts": freq_counts})),
+        ("prep", make_preprocessing(drop_first=False)),
+        ("model", KNeighborsRegressor(n_neighbors=k)),
+    ])
+
+
+knn_rows = []
+for k in range(3, 32, 2):
+    scores = cross_val_score(make_knn(k), train, train[target], cv=cv,
+                             scoring="neg_root_mean_squared_error")
+    knn_rows.append((k, -scores.mean(), scores.std()))
+best_k = min(knn_rows, key=lambda row: row[1])[0]
+knn_val_rmse = rmse(val_part[target], make_knn(best_k).fit(fit_part, fit_part[target]).predict(val_part))
+
+# ---- the linear model's three biggest coefficients ----
+names = linear.named_steps["prep"].get_feature_names_out()
+coefs = pd.Series(linear.named_steps["model"].coef_, index=names)
+top3 = coefs.loc[coefs.abs().sort_values(ascending=False).index[:3]]
+
+more = ["", "## k-nearest neighbours: 5-fold cross-validation", "",
+        "| k | mean RMSE | std across folds |", "|---|---|---|"]
+more += [f"| {k} | {m:.3f} | {s:.3f} |" for k, m, s in knn_rows]
+more += ["", f"Best k = {best_k}. RMSE on practice quiz with this k: {knn_val_rmse:.3f}.",
+         "", "## Linear regression: three largest coefficients", "",
+         "| feature | coefficient |", "|---|---|"]
+more += [f"| {n} | {c:.3f} |" for n, c in top3.items()]
+with open("reports/partB_eta_model.md", "a", encoding="utf-8") as f:
+    f.write("\n".join(more) + "\n")
+print("\n".join(more))
