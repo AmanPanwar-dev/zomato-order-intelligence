@@ -15,3 +15,7 @@ Lasso's penalty adds up the size of each coefficient, which pulls every weak clu
 **Question 4: Do the out-of-bag and practice-quiz scores agree, and why might the two importance rankings differ?**
 
 The out-of-bag R2 and the practice-quiz R2 are close to each other, which means the forest is not just memorising its training orders. The two importance rankings can differ because impurity importance counts how often a clue was used to split the training data, while permutation importance checks how much the guess gets worse on unseen orders when that clue is shuffled. If two clues carry similar information, they can share credit differently in the two methods.
+
+**Question 5: Which model won, did it meet the 30% target, and why can we trust the test result?**
+
+Lasso won because it had the lowest cross-validation error (4.794), though Ridge, ElasticNet and plain linear regression were almost tied with it. On the test set its error was 4.914 minutes, against 14.750 for the baseline, which is a 66.7% reduction, so it clearly meets the 30% target. The test result can be trusted because the test set was not used to pick the model or the settings. It was used only once, after the choice was made.

@@ -1,3 +1,4 @@
+import os
 import numpy as np
 import pandas as pd
 from sklearn.linear_model import LinearRegression
@@ -143,12 +144,6 @@ with open("reports/partB_eta_model.md", "a", encoding="utf-8") as f:
     f.write("\n".join(more) + "\n")
 print("\n".join(more))
 
-# ---- keep this block LAST: it adds your own notes to the report ----
-with open("docs/partB_eta_notes.md", encoding="utf-8") as f:
-    notes = f.read()
-with open("reports/partB_eta_model.md", "a", encoding="utf-8") as f:
-    f.write("\n" + notes + "\n")
-
     # ---- random forest and XGBoost (trees) ----
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.inspection import permutation_importance
@@ -193,4 +188,134 @@ for i in range(5):
 with open("reports/partB_eta_model.md", "a", encoding="utf-8") as f:
     f.write("\n".join(more) + "\n")
 print("\n".join(more))
+
+# ---- tuning, experiment log, final model ----
+import hashlib
+import json
+import joblib
+from scipy.stats import randint, uniform
+from sklearn.base import clone
+from sklearn.metrics import mean_absolute_error
+from sklearn.model_selection import RandomizedSearchCV
+
+scoring = "neg_root_mean_squared_error"
+
+
+def make_pipe(model, drop_first):
+    return Pipeline([
+        ("features", FunctionTransformer(build_features, kw_args={"freq_counts": freq_counts})),
+        ("prep", make_preprocessing(drop_first=drop_first)),
+        ("model", model),
+    ])
+
+
+runs = []
+
+# 1) fixed settings chosen earlier
+alpha_of = {n: a for n, a, _, _ in reg_rows}
+fixed = [
+    ("Linear regression", make_pipe(LinearRegression(), True), {}),
+    ("kNN", make_pipe(KNeighborsRegressor(n_neighbors=best_k), False), {"k": best_k}),
+    ("Ridge", make_pipe(Ridge(alpha=alpha_of["Ridge"]), True), {"alpha": alpha_of["Ridge"]}),
+    ("Lasso", make_pipe(Lasso(alpha=alpha_of["Lasso"], max_iter=20000), True),
+     {"alpha": alpha_of["Lasso"]}),
+    ("ElasticNet", make_pipe(ElasticNet(alpha=alpha_of["ElasticNet"], l1_ratio=0.5, max_iter=20000), True),
+     {"alpha": alpha_of["ElasticNet"], "l1_ratio": 0.5}),
+]
+for name, pipe_, params in fixed:
+    s = cross_val_score(pipe_, train, train[target], cv=cv, scoring=scoring)
+    runs.append(dict(model=name, pipe=pipe_, params=params, cv_mean=-s.mean(), cv_std=s.std(),
+                     notes="fixed settings from earlier steps"))
+
+
+def add_search(name, search, note):
+    search.fit(train, train[target])
+    res = search.cv_results_
+    for params, m, s in zip(res["params"], res["mean_test_score"], res["std_test_score"]):
+        p = clone(search.estimator).set_params(**params)
+        runs.append(dict(model=name, pipe=p, params={k.replace("model__", ""): v for k, v in params.items()},
+                         cv_mean=-m, cv_std=s, notes=note))
+
+
+# 2) exhaustive grid search: random forest (no early stopping anywhere in cross-validation)
+add_search("Random forest", GridSearchCV(
+    make_pipe(RandomForestRegressor(n_estimators=100, n_jobs=-1, random_state=42), False),
+    {"model__max_depth": [8, 12, None], "model__min_samples_leaf": [5, 10]},
+    cv=cv, scoring=scoring, refit=False), "grid search")
+
+# 3) randomised search: XGBoost, 20 sampled configurations
+add_search("XGBoost", RandomizedSearchCV(
+    make_pipe(XGBRegressor(random_state=42, n_jobs=-1), False),
+    {"model__n_estimators": randint(100, 500), "model__learning_rate": uniform(0.03, 0.14),
+     "model__max_depth": randint(2, 7), "model__subsample": uniform(0.6, 0.4),
+     "model__min_child_weight": randint(1, 10)},
+    n_iter=20, cv=cv, scoring=scoring, random_state=42, refit=False), "randomised search")
+
+# practice-quiz error for every run: fit on the 80% part only
+for r in runs:
+    r["val"] = rmse(val_part[target], clone(r["pipe"]).fit(fit_part, fit_part[target]).predict(val_part))
+
+# choose by cross-validation error; the test set plays no part
+best = min(runs, key=lambda r: r["cv_mean"])
+final = clone(best["pipe"]).fit(train, train[target])
+test_pred = final.predict(test)                    # the one and only test evaluation
+test_rmse = rmse(test[target], test_pred)
+test_mae = float(mean_absolute_error(test[target], test_pred))
+test_r2 = float(r2_score(test[target], test_pred))
+
+data_version = hashlib.sha256(open("data/train.csv", "rb").read()).hexdigest()
+
+
+def as_json(params):
+    return json.dumps(params, default=lambda o: o.item() if hasattr(o, "item") else str(o))
+
+
+rows = [dict(run_id=f"R{i:02d}", model=r["model"], data_version=data_version,
+             params_json=as_json(r["params"]), cv_rmse_mean=round(r["cv_mean"], 4),
+             cv_rmse_std=round(r["cv_std"], 4), val_rmse=round(r["val"], 4),
+             test_rmse=None, test_mae=None, test_r2=None, notes=r["notes"])
+        for i, r in enumerate(runs, 1)]
+rows.append(dict(run_id="FINAL", model=best["model"], data_version=data_version,
+                 params_json=as_json(best["params"]), cv_rmse_mean=round(best["cv_mean"], 4),
+                 cv_rmse_std=round(best["cv_std"], 4), val_rmse=round(best["val"], 4),
+                 test_rmse=round(test_rmse, 4), test_mae=round(test_mae, 4), test_r2=round(test_r2, 4),
+                 notes="chosen by lowest cv_rmse_mean; refit on the whole training set"))
+os.makedirs("experiments", exist_ok=True)
+pd.DataFrame(rows).to_csv("experiments/experiment_log.csv", index=False, lineterminator="\n")
+
+# save the model, check it loads and predicts five test rows
+os.makedirs("models", exist_ok=True)
+joblib.dump(final, "models/eta_pipeline.joblib", compress=3)
+size_mb = os.path.getsize("models/eta_pipeline.joblib") / 1e6
+model_hash = hashlib.sha256(open("models/eta_pipeline.joblib", "rb").read()).hexdigest()
+check = joblib.load("models/eta_pipeline.joblib").predict(test.head(5))
+
+top5 = sorted(runs, key=lambda r: r["cv_mean"])[:5]
+more = ["", "## Experiment log and final model", "",
+        f"{len(runs)} runs plus one FINAL row are in experiments/experiment_log.csv.",
+        f"data_version (SHA-256 of data/train.csv): {data_version}", "",
+        "Five best runs by cross-validation RMSE:", "",
+        "| model | settings | cv RMSE | practice-quiz RMSE |", "|---|---|---|---|"]
+more += [f"| {r['model']} | {as_json(r['params'])} | {r['cv_mean']:.3f} | {r['val']:.3f} |" for r in top5]
+more += ["", f"Chosen model: {best['model']} {as_json(best['params'])}.", "",
+         "| FINAL (test set, used once) | value |", "|---|---|",
+         f"| test RMSE | {test_rmse:.3f} |", f"| test MAE | {test_mae:.3f} |",
+         f"| test R-squared | {test_r2:.4f} |",
+         f"| baseline test RMSE | {baseline_test_rmse:.3f} |",
+         f"| reduction vs baseline | {100 * (1 - test_rmse / baseline_test_rmse):.1f}% (target: at least 30%) |",
+         f"| 30% target met | {'yes' if test_rmse <= target_rmse else 'NO'} |", "",
+         f"models/eta_pipeline.joblib: {size_mb:.2f} MB, SHA-256 {model_hash}",
+         "A model file must never be loaded from an untrusted source, because loading can run code.",
+         f"First five test predictions from the reloaded file: {[round(float(v), 1) for v in check]}"]
+with open("reports/partB_eta_model.md", "a", encoding="utf-8") as f:
+    f.write("\n".join(more) + "\n")
+print("\n".join(more))
+
+# ---- keep this block LAST: it adds your own notes to the report ----
+with open("docs/partB_eta_notes.md", encoding="utf-8") as f:
+    notes = f.read()
+with open("reports/partB_eta_model.md", "a", encoding="utf-8") as f:
+    f.write("\n" + notes + "\n")
+
+
 

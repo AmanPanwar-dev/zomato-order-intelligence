@@ -65,24 +65,6 @@ A zeroed dummy means that category is no different from its baseline category.
 - cat__cuisine_South Indian
 - cat__distance_band_short
 
-## What I noticed (nearest neighbours and coefficients)
-
-**1. What happens to the error as k gets too small or too big?**
-
-When k is very small (like 3), the error is high (about 7.7) because the model trusts just a few neighbours, and one unusual order can mislead it. When k is too big (like 31), the error rises a little again (about 7.1) because it averages in orders that are not really similar. The lowest error (about 6.97) was around k = 17.
-
-**2. What do the three biggest coefficients tell us about delivery time?**
-
-Heavy rain adds about 14 minutes compared with clear weather, ordinary rain adds about 6 minutes, and distance has a big effect too, since one standard step of distance adds about 11 minutes. So weather and distance matter most for how long a delivery takes.
-
-**3: Why can Lasso set a coefficient to exactly zero while Ridge cannot?**
-
-Lasso's penalty adds up the size of each coefficient, which pulls every weak clue toward zero with the same steady force, so a clue that helps very little gets pulled all the way to 0. Ridge's penalty uses the square of each coefficient, so the pull gets weaker as a coefficient gets smaller. Ridge makes weights tiny but never exactly zero. In our run, Lasso switched off 11 of the 30 clues.
-
-**Question 4: Do the out-of-bag and practice-quiz scores agree, and why might the two importance rankings differ?**
-
-The out-of-bag R2 and the practice-quiz R2 are close to each other, which means the forest is not just memorising its training orders. The two importance rankings can differ because impurity importance counts how often a clue was used to split the training data, while permutation importance checks how much the guess gets worse on unseen orders when that clue is shuffled. If two clues carry similar information, they can share credit differently in the two methods.
-
 ## Tree models (fit on 80% part, checked on the 20% practice quiz)
 
 | model | practice-quiz RMSE | note |
@@ -105,3 +87,55 @@ Random forest R-squared:
 | 3 | num__distance_x_rain | 0.0592 | num__distance_x_rain | 0.0931 |
 | 4 | num__rider_load | 0.0246 | num__is_peak | 0.0395 |
 | 5 | num__is_peak | 0.0234 | num__rider_load | 0.0376 |
+
+## Experiment log and final model
+
+31 runs plus one FINAL row are in experiments/experiment_log.csv.
+data_version (SHA-256 of data/train.csv): 00e17bb4d25310fac693d2bebc54a64cba72cacb88742595b17b18d3ea43919d
+
+Five best runs by cross-validation RMSE:
+
+| model | settings | cv RMSE | practice-quiz RMSE |
+|---|---|---|---|
+| Lasso | {"alpha": 0.016681005372000592} | 4.794 | 4.781 |
+| ElasticNet | {"alpha": 0.00035938136638046257, "l1_ratio": 0.5} | 4.796 | 4.790 |
+| Ridge | {"alpha": 0.46415888336127775} | 4.796 | 4.790 |
+| Linear regression | {} | 4.796 | 4.790 |
+| XGBoost | {"learning_rate": 0.15809435457612933, "max_depth": 2, "min_child_weight": 8, "n_estimators": 367, "subsample": 0.7323592099410596} | 4.910 | 4.942 |
+
+Chosen model: Lasso {"alpha": 0.016681005372000592}.
+
+| FINAL (test set, used once) | value |
+|---|---|
+| test RMSE | 4.914 |
+| test MAE | 3.525 |
+| test R-squared | 0.8890 |
+| baseline test RMSE | 14.750 |
+| reduction vs baseline | 66.7% (target: at least 30%) |
+| 30% target met | yes |
+
+models/eta_pipeline.joblib: 0.00 MB, SHA-256 7c82e2f104273fecd7ce66ffee50c859fbb72cd14fd714390e19251391e313bb
+A model file must never be loaded from an untrusted source, because loading can run code.
+First five test predictions from the reloaded file: [49.3, 57.1, 58.8, 35.5, 58.7]
+
+## What I noticed (nearest neighbours and coefficients)
+
+**1. What happens to the error as k gets too small or too big?**
+
+When k is very small (like 3), the error is high (about 7.7) because the model trusts just a few neighbours, and one unusual order can mislead it. When k is too big (like 31), the error rises a little again (about 7.1) because it averages in orders that are not really similar. The lowest error (about 6.97) was around k = 17.
+
+**2. What do the three biggest coefficients tell us about delivery time?**
+
+Heavy rain adds about 14 minutes compared with clear weather, ordinary rain adds about 6 minutes, and distance has a big effect too, since one standard step of distance adds about 11 minutes. So weather and distance matter most for how long a delivery takes.
+
+**3: Why can Lasso set a coefficient to exactly zero while Ridge cannot?**
+
+Lasso's penalty adds up the size of each coefficient, which pulls every weak clue toward zero with the same steady force, so a clue that helps very little gets pulled all the way to 0. Ridge's penalty uses the square of each coefficient, so the pull gets weaker as a coefficient gets smaller. Ridge makes weights tiny but never exactly zero. In our run, Lasso switched off 11 of the 30 clues.
+
+**Question 4: Do the out-of-bag and practice-quiz scores agree, and why might the two importance rankings differ?**
+
+The out-of-bag R2 and the practice-quiz R2 are close to each other, which means the forest is not just memorising its training orders. The two importance rankings can differ because impurity importance counts how often a clue was used to split the training data, while permutation importance checks how much the guess gets worse on unseen orders when that clue is shuffled. If two clues carry similar information, they can share credit differently in the two methods.
+
+**Question 5: Which model won, did it meet the 30% target, and why can we trust the test result?**
+
+Lasso won because it had the lowest cross-validation error (4.794), though Ridge, ElasticNet and plain linear regression were almost tied with it. On the test set its error was 4.914 minutes, against 14.750 for the baseline, which is a 66.7% reduction, so it clearly meets the 30% target. The test result can be trusted because the test set was not used to pick the model or the settings. It was used only once, after the choice was made.
