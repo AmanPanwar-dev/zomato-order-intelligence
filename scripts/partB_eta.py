@@ -148,3 +148,49 @@ with open("docs/partB_eta_notes.md", encoding="utf-8") as f:
     notes = f.read()
 with open("reports/partB_eta_model.md", "a", encoding="utf-8") as f:
     f.write("\n" + notes + "\n")
+
+    # ---- random forest and XGBoost (trees) ----
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.inspection import permutation_importance
+from sklearn.metrics import r2_score
+from xgboost import XGBRegressor
+
+tree_prep = Pipeline([
+    ("features", FunctionTransformer(build_features, kw_args={"freq_counts": freq_counts})),
+    ("prep", make_preprocessing(drop_first=False)),
+])
+X_fit = tree_prep.fit_transform(fit_part)      # learns only from the 80% part
+X_val = tree_prep.transform(val_part)
+y_fit, y_val = fit_part[target], val_part[target]
+tree_names = tree_prep.named_steps["prep"].get_feature_names_out()
+
+forest = RandomForestRegressor(n_estimators=200, min_samples_leaf=10, oob_score=True,
+                               n_jobs=-1, random_state=42).fit(X_fit, y_fit)
+forest_val_rmse = rmse(y_val, forest.predict(X_val))
+forest_val_r2 = r2_score(y_val, forest.predict(X_val))
+
+xgb = XGBRegressor(n_estimators=1000, learning_rate=0.05, max_depth=4,
+                   early_stopping_rounds=30, random_state=42, n_jobs=-1)
+xgb.fit(X_fit, y_fit, eval_set=[(X_val, y_val)], verbose=False)
+xgb_val_rmse = rmse(y_val, xgb.predict(X_val))
+
+impurity = pd.Series(forest.feature_importances_, index=tree_names).nlargest(5)
+perm = permutation_importance(forest, X_val, y_val, n_repeats=5, random_state=42, n_jobs=-1)
+permutation = pd.Series(perm.importances_mean, index=tree_names).nlargest(5)
+
+more = ["", "## Tree models (fit on 80% part, checked on the 20% practice quiz)", "",
+        "| model | practice-quiz RMSE | note |", "|---|---|---|",
+        f"| Random forest (200 trees, min_samples_leaf=10) | {forest_val_rmse:.3f} | |",
+        f"| XGBoost | {xgb_val_rmse:.3f} | best iteration = {xgb.best_iteration} |",
+        "", "Random forest R-squared:", "",
+        "| out-of-bag R2 | practice-quiz R2 |", "|---|---|",
+        f"| {forest.oob_score_:.4f} | {forest_val_r2:.4f} |",
+        "", "## Random forest: top 5 features by two methods", "",
+        "| rank | impurity importance | value | permutation importance | value |", "|---|---|---|---|---|"]
+for i in range(5):
+    more.append(f"| {i + 1} | {impurity.index[i]} | {impurity.iloc[i]:.4f} | "
+                f"{permutation.index[i]} | {permutation.iloc[i]:.4f} |")
+with open("reports/partB_eta_model.md", "a", encoding="utf-8") as f:
+    f.write("\n".join(more) + "\n")
+print("\n".join(more))
+
