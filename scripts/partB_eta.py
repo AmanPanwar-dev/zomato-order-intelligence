@@ -97,3 +97,54 @@ more += [f"| {n} | {c:.3f} |" for n, c in top3.items()]
 with open("reports/partB_eta_model.md", "a", encoding="utf-8") as f:
     f.write("\n".join(more) + "\n")
 print("\n".join(more))
+
+# ---- Ridge, Lasso, ElasticNet (choose alpha by cross-validation) ----
+from sklearn.linear_model import ElasticNet, Lasso, Ridge
+from sklearn.model_selection import GridSearchCV
+
+
+def make_reg(model):
+    return Pipeline([
+        ("features", FunctionTransformer(build_features, kw_args={"freq_counts": freq_counts})),
+        ("prep", make_preprocessing(drop_first=True)),
+        ("model", model),
+    ])
+
+
+grids = {
+    "Ridge": (Ridge(), np.logspace(-3, 3, 10)),
+    "Lasso": (Lasso(max_iter=20000), np.logspace(-4, 1, 10)),
+    "ElasticNet": (ElasticNet(l1_ratio=0.5, max_iter=20000), np.logspace(-4, 1, 10)),
+}
+reg_rows, chosen = [], {}
+for name, (est, grid) in grids.items():
+    search = GridSearchCV(make_reg(est), {"model__alpha": grid}, cv=cv,
+                          scoring="neg_root_mean_squared_error")
+    search.fit(train, train[target])
+    best_alpha = search.best_params_["model__alpha"]
+    refit = make_reg(est.set_params(alpha=best_alpha)).fit(fit_part, fit_part[target])
+    val = rmse(val_part[target], refit.predict(val_part))
+    reg_rows.append((name, best_alpha, -search.best_score_, val))
+    chosen[name] = search.best_estimator_
+
+# which clues did Lasso switch off?
+lasso_names = chosen["Lasso"].named_steps["prep"].get_feature_names_out()
+lasso_coefs = chosen["Lasso"].named_steps["model"].coef_
+zeroed = [n for n, c in zip(lasso_names, lasso_coefs) if c == 0]
+
+more = ["", "## Regularisation: alpha chosen by 5-fold cross-validation", "",
+        "Grid: 10 values on a log scale (Ridge 0.001 to 1000, others 0.0001 to 10).", "",
+        "| model | best alpha | cross-validated RMSE | practice-quiz RMSE |", "|---|---|---|---|"]
+more += [f"| {n} | {a:.4g} | {c:.3f} | {v:.3f} |" for n, a, c, v in reg_rows]
+more += ["", f"Lasso set {len(zeroed)} of {len(lasso_coefs)} coefficients exactly to zero.",
+         "A zeroed dummy means that category is no different from its baseline category.", ""]
+more += ["- " + n for n in zeroed] if zeroed else ["- (none)"]
+with open("reports/partB_eta_model.md", "a", encoding="utf-8") as f:
+    f.write("\n".join(more) + "\n")
+print("\n".join(more))
+
+# ---- keep this block LAST: it adds your own notes to the report ----
+with open("docs/partB_eta_notes.md", encoding="utf-8") as f:
+    notes = f.read()
+with open("reports/partB_eta_model.md", "a", encoding="utf-8") as f:
+    f.write("\n" + notes + "\n")

@@ -39,3 +39,42 @@ Best k = 17. RMSE on practice quiz with this k: 6.833.
 | cat__weather_heavy_rain | 14.232 |
 | num__distance_km | 11.415 |
 | cat__weather_rain | 6.106 |
+
+## Regularisation: alpha chosen by 5-fold cross-validation
+
+Grid: 10 values on a log scale (Ridge 0.001 to 1000, others 0.0001 to 10).
+
+| model | best alpha | cross-validated RMSE | practice-quiz RMSE |
+|---|---|---|---|
+| Ridge | 0.4642 | 4.796 | 4.790 |
+| Lasso | 0.01668 | 4.794 | 4.781 |
+| ElasticNet | 0.0003594 | 4.796 | 4.790 |
+
+Lasso set 11 of 30 coefficients exactly to zero.
+A zeroed dummy means that category is no different from its baseline category.
+
+- num__items
+- num__price_tier
+- num__hour_sin
+- num__restaurant_freq
+- cat__city_Mumbai
+- cat__city_Pune
+- cat__payment_mode_cod
+- cat__payment_mode_wallet
+- cat__cuisine_Pizza
+- cat__cuisine_South Indian
+- cat__distance_band_short
+
+## What I noticed (nearest neighbours and coefficients)
+
+**1. What happens to the error as k gets too small or too big?**
+
+When k is very small (like 3), the error is high (about 7.7) because the model trusts just a few neighbours, and one unusual order can mislead it. When k is too big (like 31), the error rises a little again (about 7.1) because it averages in orders that are not really similar. The lowest error (about 6.97) was around k = 17.
+
+**2. What do the three biggest coefficients tell us about delivery time?**
+
+Heavy rain adds about 14 minutes compared with clear weather, ordinary rain adds about 6 minutes, and distance has a big effect too, since one standard step of distance adds about 11 minutes. So weather and distance matter most for how long a delivery takes.
+
+**3: Why can Lasso set a coefficient to exactly zero while Ridge cannot?**
+
+Lasso's penalty adds up the size of each coefficient, which pulls every weak clue toward zero with the same steady force, so a clue that helps very little gets pulled all the way to 0. Ridge's penalty uses the square of each coefficient, so the pull gets weaker as a coefficient gets smaller. Ridge makes weights tiny but never exactly zero. In our run, Lasso switched off 11 of the 30 clues.
