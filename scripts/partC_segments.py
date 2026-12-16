@@ -30,6 +30,38 @@ lines = ["# Part C: customer intelligence", "",
          "| K | within-cluster sum of squares | Dunn index |", "|---|---|---|"]
 lines += [f"| {k} | {w:.1f} | {d:.4f} |" for k, w, d in rows]
 
+# ---- chosen K = 3: segment profiles and PCA ----
+from sklearn.decomposition import PCA
+
+K = 3
+km3 = KMeans(n_clusters=K, n_init=10, random_state=42).fit(Z)
+cust["segment"] = km3.labels_
+
+profile = cust.groupby("segment")[cols].mean()
+profile.insert(0, "customers", cust.groupby("segment").size())
+
+lines += ["", "## Segment profiles (K = 3, original unscaled means)", "",
+          "| segment | customers | monthly_orders | avg_order_value_inr | promo_share | late_night_share |",
+          "|---|---|---|---|---|---|"]
+for seg, r in profile.iterrows():
+    lines.append(f"| {seg} | {int(r['customers'])} | {r['monthly_orders']:.2f} | "
+                 f"{r['avg_order_value_inr']:.1f} | {r['promo_share']:.3f} | {r['late_night_share']:.3f} |")
+
+pca = PCA(random_state=42).fit(Z)
+ratios = pca.explained_variance_ratio_
+assert abs(ratios.sum() - 1) < 1e-6
+n95 = int(np.argmax(np.cumsum(ratios) >= 0.95) + 1)
+lines += ["", "## PCA on the four standardised features", "",
+          "| component | explained variance ratio | cumulative |", "|---|---|---|"]
+cum = np.cumsum(ratios)
+lines += [f"| PC{i + 1} | {r:.4f} | {c:.4f} |" for i, (r, c) in enumerate(zip(ratios, cum))]
+lines += ["", f"Components needed to keep 95% of the variance: **{n95}**. "
+          f"The ratios sum to {ratios.sum():.6f}.", "",
+          "## Cluster centroids in the first two PCA coordinates", "",
+          "| segment | PC1 | PC2 |", "|---|---|---|"]
+cent2 = pca.transform(km3.cluster_centers_)[:, :2]
+lines += [f"| {i} | {c[0]:.3f} | {c[1]:.3f} |" for i, c in enumerate(cent2)]
+
 # ---- keep this block LAST: it adds your own notes to the report ----
 if os.path.exists("docs/partC_notes.md"):
     with open("docs/partC_notes.md", encoding="utf-8") as f:
