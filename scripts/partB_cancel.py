@@ -95,6 +95,61 @@ for i in picks:
     lines.append(f"| {test['order_id'].iloc[i]} | {prob_d[i]:.4f} | {pred_d[i]} | {y_test.iloc[i]} |")
 print("hand-computed precision, recall and F1 match the library: OK")
 
+# ---- five approaches compared with stratified 5-fold cross-validation ----
+from imblearn.over_sampling import SMOTE
+from imblearn.pipeline import Pipeline as ImbPipeline
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.model_selection import StratifiedKFold, cross_validate
+from xgboost import XGBClassifier
+
+skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+ratio = (y_train == 0).sum() / (y_train == 1).sum()
+
+
+def front(drop_first):
+    return [("features", FunctionTransformer(build_features, kw_args={"freq_counts": freq_counts})),
+            ("prep", make_preprocessing(drop_first=drop_first))]
+
+
+approaches = {
+    "a) Logistic, default": Pipeline(front(True) + [("model", LogisticRegression(max_iter=5000))]),
+    "b) Logistic, class weights": Pipeline(front(True) + [
+        ("model", LogisticRegression(max_iter=5000, class_weight="balanced"))]),
+    # the sampler sits inside the imblearn pipeline, so it only touches each training fold
+    "c) Logistic + SMOTE": ImbPipeline(front(True) + [
+        ("smote", SMOTE(random_state=42)), ("model", LogisticRegression(max_iter=5000))]),
+    "d) Random forest, class weights": Pipeline(front(False) + [
+        ("model", RandomForestClassifier(n_estimators=200, min_samples_leaf=10, class_weight="balanced",
+                                         n_jobs=-1, random_state=42))]),
+    "e) XGBoost, scale_pos_weight": Pipeline(front(False) + [
+        ("model", XGBClassifier(scale_pos_weight=ratio, n_estimators=200, max_depth=3, learning_rate=0.05,
+                                random_state=42, n_jobs=-1))]),
+}
+metrics = {"precision": "precision", "recall": "recall", "f1": "f1",
+           "pr_auc": "average_precision", "roc_auc": "roc_auc"}
+cv_rows = {}
+for name, pipe_ in approaches.items():
+    res = cross_validate(pipe_, train, y_train, cv=skf, scoring=metrics, n_jobs=1)
+    cv_rows[name] = {m: res[f"test_{m}"].mean() for m in metrics}
+    cv_rows[name]["pr_auc_std"] = res["test_pr_auc"].std()
+
+ranked = sorted(cv_rows.items(), key=lambda kv: -kv[1]["pr_auc"])
+best_name = ranked[0][0]
+gap = ranked[0][1]["pr_auc"] - ranked[1][1]["pr_auc"]
+fold_std = ranked[0][1]["pr_auc_std"]
+
+lines += ["", "## Five approaches: stratified 5-fold cross-validation on the training set", "",
+          "Same folds for every approach (shuffle=True, random_state=42). SMOTE runs only inside each training fold.", "",
+          "| approach | precision | recall | F1 | PR-AUC | PR-AUC std (folds) | ROC-AUC |", "|---|---|---|---|---|---|---|"]
+for name, r in cv_rows.items():
+    lines.append(f"| {name} | {r['precision']:.4f} | {r['recall']:.4f} | {r['f1']:.4f} | "
+                 f"{r['pr_auc']:.4f} | {r['pr_auc_std']:.4f} | {r['roc_auc']:.4f} |")
+lines += ["", f"Best by mean PR-AUC: **{best_name}**.",
+          f"Gap between the two best means: {gap:.4f}; fold standard deviation of the best: {fold_std:.4f}. "
+          + ("This is a near-tie (gap smaller than one fold standard deviation), but the stated rule still picks the top mean."
+             if gap < fold_std else "The gap is larger than one fold standard deviation.")]
+print("\n".join(lines[-14:]))
+
 # ---- keep this block LAST: it adds your own notes to the report ----
 if os.path.exists("docs/partB_cancel_notes.md"):
     with open("docs/partB_cancel_notes.md", encoding="utf-8") as f:

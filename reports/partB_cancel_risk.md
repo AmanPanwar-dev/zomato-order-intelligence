@@ -47,6 +47,21 @@ Precision, recall and F1 were also computed by hand from the confusion-matrix ce
 | 103972 | 0.1051 | 0 | 0 |
 | 107830 | 0.0130 | 0 | 0 |
 
+## Five approaches: stratified 5-fold cross-validation on the training set
+
+Same folds for every approach (shuffle=True, random_state=42). SMOTE runs only inside each training fold.
+
+| approach | precision | recall | F1 | PR-AUC | PR-AUC std (folds) | ROC-AUC |
+|---|---|---|---|---|---|---|
+| a) Logistic, default | 0.5103 | 0.0527 | 0.0949 | 0.2596 | 0.0342 | 0.7781 |
+| b) Logistic, class weights | 0.1490 | 0.6742 | 0.2440 | 0.2491 | 0.0304 | 0.7761 |
+| c) Logistic + SMOTE | 0.1507 | 0.6822 | 0.2468 | 0.2507 | 0.0298 | 0.7747 |
+| d) Random forest, class weights | 0.2005 | 0.5255 | 0.2897 | 0.2505 | 0.0340 | 0.7722 |
+| e) XGBoost, scale_pos_weight | 0.1677 | 0.6390 | 0.2655 | 0.2601 | 0.0284 | 0.7756 |
+
+Best by mean PR-AUC: **e) XGBoost, scale_pos_weight**.
+Gap between the two best means: 0.0005; fold standard deviation of the best: 0.0284. This is a near-tie (gap smaller than one fold standard deviation), but the stated rule still picks the top mean.
+
 ## What I noticed (cancellation risk)
 
 **1: Why are accuracy and ROC-AUC poor headline scores here, and why is PR-AUC better?**
@@ -60,3 +75,7 @@ With refund_issued and delivery_time_min added, the ROC-AUC jumped to 0.9979, ag
 **3: What did the default model miss, what did class weights change, and why is 0.5 a poor cut-off here?**
 
 At the 0.5 cut-off the default logistic regression caught only 12 of the 157 real cancellations (recall 0.0764), although its precision was good (0.6316). Almost every cancelled order got a probability below 0.5, so it was never flagged. With class weights the model caught 116 of 157 (recall 0.7389), but precision fell to 0.1657 because it raised 584 false alarms. So there is a trade-off between missing cancellations and raising false alarms. Since a miss costs INR 120 and a false alarm only INR 15, the best cut-off is probably not 0.5, and I will choose it by cost.
+
+**4: Which approach won, was it a near-tie, and why must SMOTE stay inside the cross-validation folds?**
+
+XGBoost with scale_pos_weight won with the highest mean PR-AUC (0.2601), but the default logistic regression was only 0.0005 behind, and the fold standard deviation was about 0.03. So the five approaches are effectively tied, and I picked XGBoost only because the stated rule says to choose the highest mean PR-AUC. SMOTE did not help (0.2507, about the same as class weights). SMOTE creates synthetic cancelled orders, so it must run only on the training part of each fold. If it ran before splitting, synthetic copies of validation orders would leak into training, and the scores would look better than they really are.
