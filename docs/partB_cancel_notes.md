@@ -19,3 +19,7 @@ XGBoost with scale_pos_weight won with the highest mean PR-AUC (0.2601), but the
 **5: How did pruning change the train-test gap, and what does the tree say about risky orders?**
 
 The unpruned tree reached a training PR-AUC of 1.0000 but only 0.0787 on the test set, a gap of 0.9213, so it memorised the training orders and barely beat the no-skill level of 0.0656. After pruning (max_depth=4, min_samples_leaf=30) the scores were 0.2136 on training and 0.2102 on test, a gap of only 0.0034, so the pruned tree generalises. The root Gini impurity was 0.122292, and my hand calculation matched the library to within 1e-9. In the printed rules, the only branch that predicts cancellation combines cash on delivery, a high rider load and a larger order value, so cash orders handled by a busy rider look most at risk.
+
+**6: How was the cut-off chosen, and what did it do on the test set?**
+
+I swept cut-offs from 0.05 to 0.95 using out-of-fold predictions on the training set only, with a missed cancellation costing INR 120 and a false alarm INR 15. The lowest cost was at 0.57. On the test set, this cut-off cost INR 5,330 per 1,000 orders, against INR 5,600 at 0.5, with recall 0.6051 and precision 0.2116. The 0.5 cut-off catches more cancellations (107 against 95) but raises 139 more false alarms, and that costs more overall. The saving is modest, which matches the fact that all five approaches scored almost the same.

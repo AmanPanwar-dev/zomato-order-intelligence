@@ -120,6 +120,46 @@ Pruned tree rules (depth at most 4):
 
 ```
 
+## Choosing the cut-off by business cost
+
+Cost = (120 x missed cancellations + 15 x false alarms) / orders x 1000, in INR per 1,000 orders. The cut-off is chosen on out-of-fold training predictions only.
+
+Model: e) XGBoost, scale_pos_weight. Chosen threshold: **0.57**.
+
+Cost sweep (every 5th threshold shown; the code checked all 91 from 0.05 to 0.95):
+
+| threshold | training out-of-fold cost (INR per 1,000 orders) |
+|---|---|
+| 0.05 | 13711.3 |
+| 0.10 | 12714.3 |
+| 0.15 | 11355.0 |
+| 0.20 | 9991.1 |
+| 0.25 | 8843.5 |
+| 0.30 | 7902.9 |
+| 0.35 | 7155.1 |
+| 0.40 | 6651.9 |
+| 0.45 | 6206.6 |
+| 0.50 | 5948.0 |
+| 0.55 | 5806.9 |
+| 0.60 | 5701.8 |
+| 0.65 | 5904.1 |
+| 0.70 | 5995.0 |
+| 0.75 | 6269.3 |
+| 0.80 | 6750.6 |
+| 0.85 | 7128.4 |
+| 0.90 | 7559.6 |
+| 0.95 | 7816.7 |
+
+## Test set at the chosen cut-off versus 0.5
+
+| cut-off | TN | FP | FN | TP | precision | recall | cost (INR per 1,000 orders) |
+|---|---|---|---|---|---|---|---|
+| 0.57 | 1881 | 354 | 62 | 95 | 0.2116 | 0.6051 | 5330.3 |
+| 0.50 | 1742 | 493 | 50 | 107 | 0.1783 | 0.6815 | 5599.9 |
+
+Test PR-AUC of the final model: 0.3205.
+models/cancel_pipeline.joblib: 0.05 MB. models/cancel_threshold.json saved.
+
 ## What I noticed (cancellation risk)
 
 **1: Why are accuracy and ROC-AUC poor headline scores here, and why is PR-AUC better?**
@@ -141,3 +181,7 @@ XGBoost with scale_pos_weight won with the highest mean PR-AUC (0.2601), but the
 **5: How did pruning change the train-test gap, and what does the tree say about risky orders?**
 
 The unpruned tree reached a training PR-AUC of 1.0000 but only 0.0787 on the test set, a gap of 0.9213, so it memorised the training orders and barely beat the no-skill level of 0.0656. After pruning (max_depth=4, min_samples_leaf=30) the scores were 0.2136 on training and 0.2102 on test, a gap of only 0.0034, so the pruned tree generalises. The root Gini impurity was 0.122292, and my hand calculation matched the library to within 1e-9. In the printed rules, the only branch that predicts cancellation combines cash on delivery, a high rider load and a larger order value, so cash orders handled by a busy rider look most at risk.
+
+**6: How was the cut-off chosen, and what did it do on the test set?**
+
+I swept cut-offs from 0.05 to 0.95 using out-of-fold predictions on the training set only, with a missed cancellation costing INR 120 and a false alarm INR 15. The lowest cost was at 0.57. On the test set, this cut-off cost INR 5,330 per 1,000 orders, against INR 5,600 at 0.5, with recall 0.6051 and precision 0.2116. The 0.5 cut-off catches more cancellations (107 against 95) but raises 139 more false alarms, and that costs more overall. The saving is modest, which matches the fact that all five approaches scored almost the same.
