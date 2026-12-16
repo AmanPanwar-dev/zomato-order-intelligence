@@ -160,6 +160,42 @@ Cost sweep (every 5th threshold shown; the code checked all 91 from 0.05 to 0.95
 Test PR-AUC of the final model: 0.3205.
 models/cancel_pipeline.joblib: 0.05 MB. models/cancel_threshold.json saved.
 
+## SHAP: which clues drive the cancellation score
+
+Top 5 features by mean absolute SHAP value (test set):
+
+| rank | feature | mean abs SHAP |
+|---|---|---|
+| 1 | num__rider_load | 0.4568 |
+| 2 | num__distance_km | 0.4375 |
+| 3 | num__order_value_inr | 0.4118 |
+| 4 | cat__payment_mode_cod | 0.4059 |
+| 5 | num__promo_used | 0.2360 |
+
+## Three test orders explained
+
+**highest risk** (order_id 110796, probability 0.9478, actual cancelled = 1)
+
+- base value 0.0001 + sum of SHAP 2.8992 = 2.8994; model raw output 2.8994 (assertion passed)
+- num__rider_load: +1.7201
+- num__distance_km: +0.9281
+- num__order_value_inr: +0.3767
+
+**near the median** (order_id 111840, probability 0.2982, actual cancelled = 0)
+
+- base value 0.0001 + sum of SHAP -0.8561 = -0.8560; model raw output -0.8560 (assertion passed)
+- cat__payment_mode_cod: -0.3405
+- num__order_value_inr: -0.3134
+- num__rider_load: -0.2408
+
+**lowest risk** (order_id 104266, probability 0.0152, actual cancelled = 0)
+
+- base value 0.0001 + sum of SHAP -4.1740 = -4.1739; model raw output -4.1739 (assertion passed)
+- num__rider_load: -1.1902
+- num__promo_used: -0.9015
+- num__avg_prep_min: -0.6056
+
+
 ## What I noticed (cancellation risk)
 
 **1: Why are accuracy and ROC-AUC poor headline scores here, and why is PR-AUC better?**
@@ -185,3 +221,11 @@ The unpruned tree reached a training PR-AUC of 1.0000 but only 0.0787 on the tes
 **6: How was the cut-off chosen, and what did it do on the test set?**
 
 I swept cut-offs from 0.05 to 0.95 using out-of-fold predictions on the training set only, with a missed cancellation costing INR 120 and a false alarm INR 15. The lowest cost was at 0.57. On the test set, this cut-off cost INR 5,330 per 1,000 orders, against INR 5,600 at 0.5, with recall 0.6051 and precision 0.2116. The 0.5 cut-off catches more cancellations (107 against 95) but raises 139 more false alarms, and that costs more overall. The saving is modest, which matches the fact that all five approaches scored almost the same.
+
+**7: Which clues drive cancellation risk, and why was each of the three orders scored the way it was?**
+
+The five clues with the largest average SHAP effect were rider load (0.4568), distance (0.4375), order value (0.4118), cash on delivery (0.4059) and promo use (0.2360). For every explained order, base value plus the sum of SHAP values matched the model's raw output to within 1e-4.
+
+- Highest risk (order 110796, probability 0.9478): this order was flagged mainly because the rider already had a high load, and because the distance and the order value were also high. It was in fact cancelled.
+- Near the median (order 111840, probability 0.2982): this order sits in the middle because it was not paid in cash and had a modest value and a light rider load, which pulled the risk down. It was not cancelled.
+- Lowest risk (order 104266, probability 0.0152): this order is very safe because the rider had a light load, a promo was used and the restaurant prepares quickly. It was not cancelled.

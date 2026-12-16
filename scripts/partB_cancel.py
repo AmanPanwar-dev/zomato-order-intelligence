@@ -234,6 +234,43 @@ lines += ["", f"Test PR-AUC of the final model: {average_precision_score(y_test,
           f"models/cancel_pipeline.joblib: {size_mb:.2f} MB. models/cancel_threshold.json saved."]
 print("\n".join(lines[-22:]))
 
+# ---- SHAP explanations for the XGBoost model ----
+import shap
+
+xgb_front = Pipeline(final_cancel.steps[:-1])           # build_features + preprocessing, already fitted
+xgb_model = final_cancel.named_steps["model"]
+X_shap = xgb_front.transform(test)
+shap_names = xgb_front.named_steps["prep"].get_feature_names_out()
+
+explainer = shap.TreeExplainer(xgb_model)
+sv = explainer.shap_values(X_shap)
+base = float(np.ravel(explainer.expected_value)[0])
+margin = xgb_model.predict(X_shap, output_margin=True)   # raw log-odds score
+
+global_top5 = pd.Series(np.abs(sv).mean(axis=0), index=shap_names).nlargest(5)
+
+order_by_risk = np.argsort(-prob_test)
+chosen_rows = {"highest risk": order_by_risk[0],
+               "near the median": order_by_risk[len(order_by_risk) // 2],
+               "lowest risk": order_by_risk[-1]}
+
+lines += ["", "## SHAP: which clues drive the cancellation score", "",
+          "Top 5 features by mean absolute SHAP value (test set):", "",
+          "| rank | feature | mean abs SHAP |", "|---|---|---|"]
+lines += [f"| {i + 1} | {n} | {v:.4f} |" for i, (n, v) in enumerate(global_top5.items())]
+lines += ["", "## Three test orders explained", ""]
+for label, i in chosen_rows.items():
+    total = base + sv[i].sum()
+    assert abs(total - margin[i]) < 1e-4, "SHAP additivity failed"
+    top3 = pd.Series(sv[i], index=shap_names).sort_values(key=np.abs, ascending=False).head(3)
+    lines += [f"**{label}** (order_id {test['order_id'].iloc[i]}, probability {prob_test[i]:.4f}, "
+              f"actual cancelled = {y_test.iloc[i]})", "",
+              f"- base value {base:.4f} + sum of SHAP {sv[i].sum():.4f} = {total:.4f}; "
+              f"model raw output {margin[i]:.4f} (assertion passed)"]
+    lines += [f"- {n}: {v:+.4f}" for n, v in top3.items()] + [""]
+print("SHAP additivity assertion passed for all three orders")
+print("\n".join(lines[-26:]))
+
 # ---- keep this block LAST: it adds your own notes to the report ----
 if os.path.exists("docs/partB_cancel_notes.md"):
     with open("docs/partB_cancel_notes.md", encoding="utf-8") as f:
