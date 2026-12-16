@@ -62,6 +62,64 @@ Same folds for every approach (shuffle=True, random_state=42). SMOTE runs only i
 Best by mean PR-AUC: **e) XGBoost, scale_pos_weight**.
 Gap between the two best means: 0.0005; fold standard deviation of the best: 0.0284. This is a near-tie (gap smaller than one fold standard deviation), but the stated rule still picks the top mean.
 
+## Decision tree: unpruned versus pruned (PR-AUC)
+
+| tree | train PR-AUC | test PR-AUC | gap (train minus test) |
+|---|---|---|---|
+| unpruned (no depth limit, 22 levels deep) | 1.0000 | 0.0787 | 0.9213 |
+| pruned (max_depth=4, min_samples_leaf=30) | 0.2136 | 0.2102 | 0.0034 |
+
+Root Gini impurity by hand = 0.122292; library = 0.122292; they match to within 1e-9.
+
+Pruned tree rules (depth at most 4):
+
+```
+|--- num__distance_km <= 1.52
+|   |--- cat__payment_mode_cod <= 0.50
+|   |   |--- num__order_value_inr <= 0.02
+|   |   |   |--- num__rider_load <= 0.36
+|   |   |   |   |--- class: 0
+|   |   |   |--- num__rider_load >  0.36
+|   |   |   |   |--- class: 0
+|   |   |--- num__order_value_inr >  0.02
+|   |   |   |--- num__rider_load <= 1.07
+|   |   |   |   |--- class: 0
+|   |   |   |--- num__rider_load >  1.07
+|   |   |   |   |--- class: 0
+|   |--- cat__payment_mode_cod >  0.50
+|   |   |--- num__rider_load <= 1.78
+|   |   |   |--- num__order_value_inr <= 0.05
+|   |   |   |   |--- class: 0
+|   |   |   |--- num__order_value_inr >  0.05
+|   |   |   |   |--- class: 0
+|   |   |--- num__rider_load >  1.78
+|   |   |   |--- num__order_value_inr <= -0.07
+|   |   |   |   |--- class: 0
+|   |   |   |--- num__order_value_inr >  -0.07
+|   |   |   |   |--- class: 1
+|--- num__distance_km >  1.52
+|   |--- num__rider_load <= 0.36
+|   |   |--- cat__payment_mode_cod <= 0.50
+|   |   |   |--- num__order_value_inr <= -0.00
+|   |   |   |   |--- class: 0
+|   |   |   |--- num__order_value_inr >  -0.00
+|   |   |   |   |--- class: 0
+|   |   |--- cat__payment_mode_cod >  0.50
+|   |   |   |--- num__order_value_inr <= -0.16
+|   |   |   |   |--- class: 0
+|   |   |   |--- num__order_value_inr >  -0.16
+|   |   |   |   |--- class: 0
+|   |--- num__rider_load >  0.36
+|   |   |--- num__order_value_inr <= -0.27
+|   |   |   |--- class: 0
+|   |   |--- num__order_value_inr >  -0.27
+|   |   |   |--- cat__cuisine_Pizza <= 0.50
+|   |   |   |   |--- class: 0
+|   |   |   |--- cat__cuisine_Pizza >  0.50
+|   |   |   |   |--- class: 0
+
+```
+
 ## What I noticed (cancellation risk)
 
 **1: Why are accuracy and ROC-AUC poor headline scores here, and why is PR-AUC better?**
@@ -79,3 +137,7 @@ At the 0.5 cut-off the default logistic regression caught only 12 of the 157 rea
 **4: Which approach won, was it a near-tie, and why must SMOTE stay inside the cross-validation folds?**
 
 XGBoost with scale_pos_weight won with the highest mean PR-AUC (0.2601), but the default logistic regression was only 0.0005 behind, and the fold standard deviation was about 0.03. So the five approaches are effectively tied, and I picked XGBoost only because the stated rule says to choose the highest mean PR-AUC. SMOTE did not help (0.2507, about the same as class weights). SMOTE creates synthetic cancelled orders, so it must run only on the training part of each fold. If it ran before splitting, synthetic copies of validation orders would leak into training, and the scores would look better than they really are.
+
+**5: How did pruning change the train-test gap, and what does the tree say about risky orders?**
+
+The unpruned tree reached a training PR-AUC of 1.0000 but only 0.0787 on the test set, a gap of 0.9213, so it memorised the training orders and barely beat the no-skill level of 0.0656. After pruning (max_depth=4, min_samples_leaf=30) the scores were 0.2136 on training and 0.2102 on test, a gap of only 0.0034, so the pruned tree generalises. The root Gini impurity was 0.122292, and my hand calculation matched the library to within 1e-9. In the printed rules, the only branch that predicts cancellation combines cash on delivery, a high rider load and a larger order value, so cash orders handled by a busy rider look most at risk.

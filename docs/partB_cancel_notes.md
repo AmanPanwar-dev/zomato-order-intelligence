@@ -15,3 +15,7 @@ At the 0.5 cut-off the default logistic regression caught only 12 of the 157 rea
 **4: Which approach won, was it a near-tie, and why must SMOTE stay inside the cross-validation folds?**
 
 XGBoost with scale_pos_weight won with the highest mean PR-AUC (0.2601), but the default logistic regression was only 0.0005 behind, and the fold standard deviation was about 0.03. So the five approaches are effectively tied, and I picked XGBoost only because the stated rule says to choose the highest mean PR-AUC. SMOTE did not help (0.2507, about the same as class weights). SMOTE creates synthetic cancelled orders, so it must run only on the training part of each fold. If it ran before splitting, synthetic copies of validation orders would leak into training, and the scores would look better than they really are.
+
+**5: How did pruning change the train-test gap, and what does the tree say about risky orders?**
+
+The unpruned tree reached a training PR-AUC of 1.0000 but only 0.0787 on the test set, a gap of 0.9213, so it memorised the training orders and barely beat the no-skill level of 0.0656. After pruning (max_depth=4, min_samples_leaf=30) the scores were 0.2136 on training and 0.2102 on test, a gap of only 0.0034, so the pruned tree generalises. The root Gini impurity was 0.122292, and my hand calculation matched the library to within 1e-9. In the printed rules, the only branch that predicts cancellation combines cash on delivery, a high rider load and a larger order value, so cash orders handled by a busy rider look most at risk.

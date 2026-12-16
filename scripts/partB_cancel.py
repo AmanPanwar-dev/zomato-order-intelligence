@@ -150,6 +150,41 @@ lines += ["", f"Best by mean PR-AUC: **{best_name}**.",
              if gap < fold_std else "The gap is larger than one fold standard deviation.")]
 print("\n".join(lines[-14:]))
 
+# ---- decision tree: unpruned vs pruned, Gini by hand, rules ----
+from sklearn.tree import DecisionTreeClassifier, export_text
+
+tree_front = Pipeline(front(False))
+Xt_tr = tree_front.fit_transform(train)
+Xt_te = tree_front.transform(test)
+tree_cols = tree_front.named_steps["prep"].get_feature_names_out()
+
+deep = DecisionTreeClassifier(criterion="gini", random_state=42).fit(Xt_tr, y_train)
+pruned = DecisionTreeClassifier(criterion="gini", max_depth=4, min_samples_leaf=30,
+                                random_state=42).fit(Xt_tr, y_train)
+
+
+def pr(model, X, y):
+    return average_precision_score(y, model.predict_proba(X)[:, 1])
+
+
+deep_tr, deep_te = pr(deep, Xt_tr, y_train), pr(deep, Xt_te, y_test)
+prun_tr, prun_te = pr(pruned, Xt_tr, y_train), pr(pruned, Xt_te, y_test)
+
+# Gini impurity of the root node by hand: 1 - sum of squared class shares
+p1 = y_train.mean()
+gini_hand = 1 - ((1 - p1) ** 2 + p1 ** 2)
+gini_lib = deep.tree_.impurity[0]
+assert abs(gini_hand - gini_lib) < 1e-9
+print(f"root Gini by hand = {gini_hand:.6f}, library = {gini_lib:.6f}: OK")
+
+rules = export_text(pruned, feature_names=list(tree_cols), max_depth=4)
+lines += ["", "## Decision tree: unpruned versus pruned (PR-AUC)", "",
+          "| tree | train PR-AUC | test PR-AUC | gap (train minus test) |", "|---|---|---|---|",
+          f"| unpruned (no depth limit, {deep.get_depth()} levels deep) | {deep_tr:.4f} | {deep_te:.4f} | {deep_tr - deep_te:.4f} |",
+          f"| pruned (max_depth=4, min_samples_leaf=30) | {prun_tr:.4f} | {prun_te:.4f} | {prun_tr - prun_te:.4f} |",
+          "", f"Root Gini impurity by hand = {gini_hand:.6f}; library = {gini_lib:.6f}; they match to within 1e-9.",
+          "", "Pruned tree rules (depth at most 4):", "", "```", rules, "```"]
+
 # ---- keep this block LAST: it adds your own notes to the report ----
 if os.path.exists("docs/partB_cancel_notes.md"):
     with open("docs/partB_cancel_notes.md", encoding="utf-8") as f:
