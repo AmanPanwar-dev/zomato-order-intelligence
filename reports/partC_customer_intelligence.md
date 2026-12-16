@@ -38,6 +38,24 @@ Components needed to keep 95% of the variance: **3**. The ratios sum to 1.000000
 | 1 | -1.511 | 0.040 |
 | 2 | 1.270 | -1.270 |
 
+## Anomaly detection on cleaned orders (train + test together)
+
+11960 orders; 120 of the 120 injected anomalies are still present after cleaning (a few were removed by the impossible-value rule).
+
+| method | flagged | true positives | precision | recall | F1 |
+|---|---|---|---|---|---|
+| z-score (|z| > 3) on order value | 120 | 120 | 1.0000 | 1.0000 | 1.0000 |
+| IQR rule on order value | 156 | 120 | 0.7692 | 1.0000 | 0.8696 |
+| isolation forest (contamination 0.01) | 120 | 117 | 0.9750 | 0.9750 | 0.9750 |
+
+## Isolation forest: sensitivity to contamination
+
+| method | flagged | true positives | precision | recall | F1 |
+|---|---|---|---|---|---|
+| contamination 0.005 | 60 | 60 | 1.0000 | 0.5000 | 0.6667 |
+| contamination 0.01 | 120 | 117 | 0.9750 | 0.9750 | 0.9750 |
+| contamination 0.02 | 240 | 120 | 0.5000 | 1.0000 | 0.6667 |
+
 ## What I noticed (segments)
 
 **1: Which K did I choose, and why?**
@@ -53,3 +71,7 @@ I chose K = 3. The within-cluster sum of squares drops sharply from 3587.0 at K 
 **3: What does PCA show, and what is one limitation?**
 
 The first two components keep 93.87% of the variance, so a 2D picture shows the three groups well, but 3 components are needed to reach 95%. A limitation is that each component is a mixture of the original columns, so it is harder to explain in business terms than "orders per month". PCA also only captures straight-line patterns, so it can miss curved or more complex structure in the data.
+
+**4: Which anomaly method would I deploy, and does the z-score's weakness apply here?**
+
+I would deploy the z-score rule on order value: it flagged 120 orders, all 120 true anomalies (precision 1.0000, recall 1.0000), against F1 of 0.8696 for the IQR rule and 0.9750 for the isolation forest. The isolation forest was sensitive to contamination: 0.005 gave recall of only 0.5000 and 0.02 gave precision of only 0.5000. A z-score can fail when data is strongly skewed or when many extreme values inflate the mean and standard deviation (masking). Order value is very skewed here (skewness 10.58), but the anomalies are only about 1% of orders and far from the rest, so masking did not happen. This success depends on this data, so I would re-check it if the data changes.

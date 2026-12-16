@@ -62,6 +62,55 @@ lines += ["", f"Components needed to keep 95% of the variance: **{n95}**. "
 cent2 = pca.transform(km3.cluster_centers_)[:, :2]
 lines += [f"| {i} | {c[0]:.3f} | {c[1]:.3f} |" for i, c in enumerate(cent2)]
 
+# ---- anomaly detection: three methods scored against anomaly_truth.csv ----
+from sklearn.ensemble import IsolationForest
+
+orders = pd.concat([pd.read_csv("data/train.csv"), pd.read_csv("data/test.csv")], ignore_index=True)
+feat5 = ["items", "order_value_inr", "distance_km", "prep_time_min", "rider_load"]
+orders[feat5] = orders[feat5].fillna(orders[feat5].median())      # median fill, as the brief says
+
+truth_ids = set(pd.read_csv("data/anomaly_truth.csv")["order_id"])
+is_true = orders["order_id"].isin(truth_ids).to_numpy()
+
+
+def score(flag):
+    tp = int((flag & is_true).sum())
+    n_flag = int(flag.sum())
+    prec = tp / n_flag if n_flag else 0.0
+    rec = tp / is_true.sum()
+    f1 = 2 * prec * rec / (prec + rec) if (prec + rec) else 0.0
+    return n_flag, tp, prec, rec, f1
+
+
+value = orders["order_value_inr"]
+z_flag = (np.abs((value - value.mean()) / value.std()) > 3).to_numpy()
+q1, q3 = value.quantile(0.25), value.quantile(0.75)
+iqr_flag = ((value < q1 - 1.5 * (q3 - q1)) | (value > q3 + 1.5 * (q3 - q1))).to_numpy()
+
+
+def iso_flag(contamination):
+    iso = IsolationForest(contamination=contamination, random_state=42).fit(orders[feat5])
+    return iso.predict(orders[feat5]) == -1
+
+
+head = ["| method | flagged | true positives | precision | recall | F1 |", "|---|---|---|---|---|---|"]
+
+
+def row(label, flag):
+    n, tp, p, r, f = score(flag)
+    return f"| {label} | {n} | {tp} | {p:.4f} | {r:.4f} | {f:.4f} |"
+
+
+lines += ["", "## Anomaly detection on cleaned orders (train + test together)", "",
+          f"{len(orders)} orders; {int(is_true.sum())} of the 120 injected anomalies are still present after cleaning "
+          "(a few were removed by the impossible-value rule).", ""] + head
+lines += [row("z-score (|z| > 3) on order value", z_flag),
+          row("IQR rule on order value", iqr_flag),
+          row("isolation forest (contamination 0.01)", iso_flag(0.01))]
+lines += ["", "## Isolation forest: sensitivity to contamination", ""] + head
+lines += [row(f"contamination {c}", iso_flag(c)) for c in (0.005, 0.01, 0.02)]
+print("\n".join(lines[-22:]))
+
 # ---- keep this block LAST: it adds your own notes to the report ----
 if os.path.exists("docs/partC_notes.md"):
     with open("docs/partC_notes.md", encoding="utf-8") as f:
