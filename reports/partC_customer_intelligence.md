@@ -56,6 +56,51 @@ Components needed to keep 95% of the variance: **3**. The ratios sum to 1.000000
 | contamination 0.01 | 120 | 117 | 0.9750 | 0.9750 | 0.9750 |
 | contamination 0.02 | 240 | 120 | 0.5000 | 1.0000 | 0.6667 |
 
+## Restaurant recommender (item-based collaborative filtering)
+
+Rating matrix: 3000 users x 80 restaurants, 19694 ratings, sparsity 0.9179.
+Neighbour rule: the user's rated restaurants with positive similarity to the target, at most 10 (highest similarity, ties to the smaller restaurant_id). Prediction = user mean + sum(similarity x centred rating) / sum(|similarity|). No neighbour: user mean. No training rating: global training mean.
+
+| predictor | test RMSE (20% held-out ratings) |
+|---|---|
+| global mean | 1.1751 |
+| item-based | 1.0055 |
+
+Item-based is lower than the global mean.
+
+## Top 5 restaurants for users 1, 2 and 3 (refit on all ratings)
+
+User 1 (7 ratings):
+
+| rank | restaurant_id | predicted rating |
+|---|---|---|
+| 1 | 71 | 2.4691 |
+| 2 | 58 | 2.3439 |
+| 3 | 56 | 2.2886 |
+| 4 | 46 | 2.2824 |
+| 5 | 6 | 2.2787 |
+
+User 2 (6 ratings):
+
+| rank | restaurant_id | predicted rating |
+|---|---|---|
+| 1 | 42 | 4.7815 |
+| 2 | 68 | 4.7236 |
+| 3 | 10 | 4.6988 |
+| 4 | 8 | 4.6801 |
+| 5 | 59 | 4.6446 |
+
+User 3 (3 ratings):
+
+| rank | restaurant_id | predicted rating |
+|---|---|---|
+| 1 | 1 | 4.0000 |
+| 2 | 11 | 4.0000 |
+| 3 | 12 | 4.0000 |
+| 4 | 13 | 4.0000 |
+| 5 | 14 | 4.0000 |
+
+
 ## What I noticed (segments)
 
 **1: Which K did I choose, and why?**
@@ -75,3 +120,7 @@ The first two components keep 93.87% of the variance, so a 2D picture shows the 
 **4: Which anomaly method would I deploy, and does the z-score's weakness apply here?**
 
 I would deploy the z-score rule on order value: it flagged 120 orders, all 120 true anomalies (precision 1.0000, recall 1.0000), against F1 of 0.8696 for the IQR rule and 0.9750 for the isolation forest. The isolation forest was sensitive to contamination: 0.005 gave recall of only 0.5000 and 0.02 gave precision of only 0.5000. A z-score can fail when data is strongly skewed or when many extreme values inflate the mean and standard deviation (masking). Order value is very skewed here (skewness 10.58), but the anomalies are only about 1% of orders and far from the rest, so masking did not happen. This success depends on this data, so I would re-check it if the data changes.
+
+**5: Does the recommender beat the simple guess, and why?**
+
+The rating matrix is 3000 users by 80 restaurants with 19,694 ratings, so it is 91.79% empty. On the 20% held-out ratings, the item-based predictor had an RMSE of 1.0055 against 1.1751 for the global mean, so it is lower. Even with so few ratings per user, similar restaurants carry information about a user's taste, which the global mean ignores. Because of sparsity the gain is modest. User 3 has only 3 ratings, so no neighbours were found and every prediction fell back to the user's mean of 4.0. The tie-break (smaller restaurant_id) then decided the list: 1, 11, 12, 13, 14.

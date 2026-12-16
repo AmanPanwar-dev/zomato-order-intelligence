@@ -17,3 +17,7 @@ The first two components keep 93.87% of the variance, so a 2D picture shows the 
 **4: Which anomaly method would I deploy, and does the z-score's weakness apply here?**
 
 I would deploy the z-score rule on order value: it flagged 120 orders, all 120 true anomalies (precision 1.0000, recall 1.0000), against F1 of 0.8696 for the IQR rule and 0.9750 for the isolation forest. The isolation forest was sensitive to contamination: 0.005 gave recall of only 0.5000 and 0.02 gave precision of only 0.5000. A z-score can fail when data is strongly skewed or when many extreme values inflate the mean and standard deviation (masking). Order value is very skewed here (skewness 10.58), but the anomalies are only about 1% of orders and far from the rest, so masking did not happen. This success depends on this data, so I would re-check it if the data changes.
+
+**5: Does the recommender beat the simple guess, and why?**
+
+The rating matrix is 3000 users by 80 restaurants with 19,694 ratings, so it is 91.79% empty. On the 20% held-out ratings, the item-based predictor had an RMSE of 1.0055 against 1.1751 for the global mean, so it is lower. Even with so few ratings per user, similar restaurants carry information about a user's taste, which the global mean ignores. Because of sparsity the gain is modest. User 3 has only 3 ratings, so no neighbours were found and every prediction fell back to the user's mean of 4.0. The tie-break (smaller restaurant_id) then decided the list: 1, 11, 12, 13, 14.

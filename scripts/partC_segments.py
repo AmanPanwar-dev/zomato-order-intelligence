@@ -111,6 +111,74 @@ lines += ["", "## Isolation forest: sensitivity to contamination", ""] + head
 lines += [row(f"contamination {c}", iso_flag(c)) for c in (0.005, 0.01, 0.02)]
 print("\n".join(lines[-22:]))
 
+# ---- item-based collaborative filtering ----
+from sklearn.model_selection import train_test_split
+
+ratings = pd.read_csv("data/interactions.csv")
+N_USERS, N_ITEMS = 3000, 80
+sparsity = 1 - len(ratings) / (N_USERS * N_ITEMS)
+
+
+def reco_fit(df):
+    """Learn user means and restaurant-restaurant similarities from the given ratings only."""
+    R = np.zeros((N_USERS, N_ITEMS))
+    M = np.zeros((N_USERS, N_ITEMS), dtype=bool)
+    R[df["user_id"] - 1, df["restaurant_id"] - 1] = df["rating"]
+    M[df["user_id"] - 1, df["restaurant_id"] - 1] = True
+    counts = M.sum(axis=1)
+    means = np.where(counts > 0, R.sum(axis=1) / np.maximum(counts, 1), 0.0)
+    C = np.where(M, R - means[:, None], 0.0)                   # mean-centred; unrated = 0
+    denom = np.outer(np.linalg.norm(C, axis=0), np.linalg.norm(C, axis=0))
+    S = np.divide(C.T @ C, denom, out=np.zeros((N_ITEMS, N_ITEMS)), where=denom > 0)
+    np.fill_diagonal(S, 0.0)
+    return dict(M=M, counts=counts, means=means, C=C, S=S, global_mean=df["rating"].mean())
+
+
+def reco_predict(model, u, i):
+    """u and i are 0-based positions."""
+    if model["counts"][u] == 0:
+        return model["global_mean"]
+    rated = np.where(model["M"][u])[0]
+    sims = model["S"][i, rated]
+    keep = sims > 0
+    if not keep.any():
+        return model["means"][u]
+    cand, s = rated[keep], sims[keep]
+    top = np.lexsort((cand, -s))[:10]                           # highest similarity, ties: smaller id
+    cand, s = cand[top], s[top]
+    return model["means"][u] + (s * model["C"][u, cand]).sum() / np.abs(s).sum()
+
+
+reco_train, reco_test = train_test_split(ratings, test_size=0.2, random_state=42)
+reco_model = reco_fit(reco_train)
+u_idx, i_idx = reco_test["user_id"].to_numpy() - 1, reco_test["restaurant_id"].to_numpy() - 1
+actual = reco_test["rating"].to_numpy()
+item_pred = np.array([reco_predict(reco_model, u, i) for u, i in zip(u_idx, i_idx)])
+rmse_global = float(np.sqrt(np.mean((actual - reco_model["global_mean"]) ** 2)))
+rmse_item = float(np.sqrt(np.mean((actual - item_pred) ** 2)))
+
+# final lists: refit on all ratings, skip restaurants the user already rated
+reco_full = reco_fit(ratings)
+lines += ["", "## Restaurant recommender (item-based collaborative filtering)", "",
+          f"Rating matrix: {N_USERS} users x {N_ITEMS} restaurants, {len(ratings)} ratings, sparsity {sparsity:.4f}.",
+          "Neighbour rule: the user's rated restaurants with positive similarity to the target, at most 10 "
+          "(highest similarity, ties to the smaller restaurant_id). Prediction = user mean + "
+          "sum(similarity x centred rating) / sum(|similarity|). No neighbour: user mean. "
+          "No training rating: global training mean.", "",
+          "| predictor | test RMSE (20% held-out ratings) |", "|---|---|",
+          f"| global mean | {rmse_global:.4f} |", f"| item-based | {rmse_item:.4f} |", "",
+          f"Item-based is {'lower' if rmse_item < rmse_global else 'NOT lower'} than the global mean.", "",
+          "## Top 5 restaurants for users 1, 2 and 3 (refit on all ratings)", ""]
+for user in (1, 2, 3):
+    u = user - 1
+    unrated = np.where(~reco_full["M"][u])[0]
+    scored = sorted(((round(float(reco_predict(reco_full, u, i)), 6), int(i) + 1) for i in unrated),
+                    key=lambda t: (-t[0], t[1]))[:5]
+    lines += [f"User {user} ({int(reco_full['counts'][u])} ratings):", "",
+              "| rank | restaurant_id | predicted rating |", "|---|---|---|"]
+    lines += [f"| {r} | {rid} | {p:.4f} |" for r, (p, rid) in enumerate(scored, 1)] + [""]
+print("\n".join(lines[-45:]))
+
 # ---- keep this block LAST: it adds your own notes to the report ----
 if os.path.exists("docs/partC_notes.md"):
     with open("docs/partC_notes.md", encoding="utf-8") as f:
