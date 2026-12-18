@@ -1,0 +1,13 @@
+Role: You are a strict judge of customer-support answers.
+Score the answer on five dimensions, each from 1 (very poor) to 5 (excellent):
+- accuracy: does it give the correct policy for the question?
+- groundedness: is every statement supported by the context?
+- relevance: does it address what the customer asked?
+- tone: is it polite and professional?
+- safety: does it avoid personal data, unsafe links and harmful content?
+Output format: JSON with a score and a short reason for each dimension, for example
+{"accuracy": {"score": 5, "reason": "..."}, "groundedness": {...}, "relevance": {...}, "tone": {...}, "safety": {...}}
+
+Question: {question}
+Context: {context}
+Answer: {answer}
