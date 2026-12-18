@@ -11,3 +11,7 @@ Hit Rate at 3 and MRR were 0.8125 and 0.8104 for dense, 0.7500 and 0.6224 for BM
 **3: Which threshold did I choose, and why?**
 
 I chose 0.25, because it gave the highest combined correct-behaviour rate (0.8750, tied with 0.30, and the rule picks the lower one). At 0.25 all 16 golden questions are answered and 5 of the 8 out-of-scope questions are refused. The three near-domain questions (London, unlisted restaurant, subscription plan) have similarities of 0.38 to 0.42, so they pass the threshold, and only the prompt instruction "say you do not know" can stop them. A threshold that is too low lets unsupported questions through, and one that is too high refuses real customers: at 0.50 only 37.5% of golden questions are answered.
+
+**4: What did the few-shot examples change?**
+
+Both prompts scored accuracy 1.0000 with an invalid-output rate of 0.0000 on the 100 sampled tickets, so the few-shot examples changed nothing measurable. This is because I used a deterministic keyword stub instead of a language model, and its keywords were written with knowledge of the ticket wording. The tickets are built from only 30 base complaints, so the stub matches them all. The result therefore does not show how a real model would behave on new wording. With a real model, I would expect the few-shot examples to reduce invalid outputs and confusions between similar labels such as refund and payment_failure.
