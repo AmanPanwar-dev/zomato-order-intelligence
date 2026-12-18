@@ -46,6 +46,34 @@ Cross-encoder: cross-encoder/ms-marco-MiniLM-L-6-v2. BM25 tokeniser: re.findall(
 | hybrid | 0.8750 | 0.7763 |
 | re-ranked | 0.8750 | 0.8620 |
 
+## Similarity-threshold guardrail
+
+Refusal text: I don't have information about that. Please contact support.
+
+| threshold | golden answered | out-of-scope refused | combined correct behaviour |
+|---|---|---|---|
+| 0.25 | 1.0000 | 0.6250 | 0.8750 |
+| 0.30 | 1.0000 | 0.6250 | 0.8750 |
+| 0.35 | 0.8125 | 0.6250 | 0.7500 |
+| 0.40 | 0.7500 | 0.8750 | 0.7917 |
+| 0.45 | 0.6875 | 1.0000 | 0.7917 |
+| 0.50 | 0.3750 | 1.0000 | 0.5833 |
+
+Chosen threshold: **0.25** (combined 0.8750).
+
+Top similarity per out-of-scope question:
+
+| question | type | top similarity |
+|---|---|---|
+| Do you deliver to London? | near | 0.3789 |
+| Can I order from a restaurant that is not listed on the app? | near | 0.4184 |
+| What is the calorie count of your butter chicken? | near | 0.1416 |
+| Do you offer a subscription plan for monthly meal boxes? | near | 0.3840 |
+| What is the capital of France? | far | 0.1180 |
+| How do I fix a flat bicycle tyre? | far | 0.1070 |
+| Who won the last cricket world cup? | far | 0.0670 |
+| Explain how photosynthesis works. | far | 0.0208 |
+
 ## What I noticed (Part D)
 
 **1: Why is each help-centre rule kept as one chunk?**
@@ -55,3 +83,7 @@ The longest policy text is 130 characters, and the longest indexed string (doc_i
 **2: Where did retrievers fail, and why?**
 
 Hit Rate at 3 and MRR were 0.8125 and 0.8104 for dense, 0.7500 and 0.6224 for BM25, 0.8750 and 0.7763 for hybrid, and 0.8750 and 0.8620 for the re-ranked list, so I use the re-ranked retriever. For "What does ZPOL-GC-04 say?" dense put the right rule at rank 10, because an embedding does not understand an exact code, while BM25 put it at rank 1. This was a missing exact term, and BM25 (and so hybrid and the re-ranker) fixes it. For "The delivery partner is not picking up calls" no retriever got the right rule into the top 3 (dense 5, BM25 miss, hybrid 9, re-ranked 6). The question says "delivery partner" and the rule says "rider", so it is a vocabulary mismatch. A query rewrite or an alias list (delivery partner = rider) would fix it.
+
+**3: Which threshold did I choose, and why?**
+
+I chose 0.25, because it gave the highest combined correct-behaviour rate (0.8750, tied with 0.30, and the rule picks the lower one). At 0.25 all 16 golden questions are answered and 5 of the 8 out-of-scope questions are refused. The three near-domain questions (London, unlisted restaurant, subscription plan) have similarities of 0.38 to 0.42, so they pass the threshold, and only the prompt instruction "say you do not know" can stop them. A threshold that is too low lets unsupported questions through, and one that is too high refuses real customers: at 0.50 only 37.5% of golden questions are answered.

@@ -7,3 +7,7 @@ The longest policy text is 130 characters, and the longest indexed string (doc_i
 **2: Where did retrievers fail, and why?**
 
 Hit Rate at 3 and MRR were 0.8125 and 0.8104 for dense, 0.7500 and 0.6224 for BM25, 0.8750 and 0.7763 for hybrid, and 0.8750 and 0.8620 for the re-ranked list, so I use the re-ranked retriever. For "What does ZPOL-GC-04 say?" dense put the right rule at rank 10, because an embedding does not understand an exact code, while BM25 put it at rank 1. This was a missing exact term, and BM25 (and so hybrid and the re-ranker) fixes it. For "The delivery partner is not picking up calls" no retriever got the right rule into the top 3 (dense 5, BM25 miss, hybrid 9, re-ranked 6). The question says "delivery partner" and the rule says "rider", so it is a vocabulary mismatch. A query rewrite or an alias list (delivery partner = rider) would fix it.
+
+**3: Which threshold did I choose, and why?**
+
+I chose 0.25, because it gave the highest combined correct-behaviour rate (0.8750, tied with 0.30, and the rule picks the lower one). At 0.25 all 16 golden questions are answered and 5 of the 8 out-of-scope questions are refused. The three near-domain questions (London, unlisted restaurant, subscription plan) have similarities of 0.38 to 0.42, so they pass the threshold, and only the prompt instruction "say you do not know" can stop them. A threshold that is too low lets unsupported questions through, and one that is too high refuses real customers: at 0.50 only 37.5% of golden questions are answered.

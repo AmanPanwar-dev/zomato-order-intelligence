@@ -1,0 +1,10 @@
+[
+ {"question": "Do you deliver to London?", "type": "near"},
+ {"question": "Can I order from a restaurant that is not listed on the app?", "type": "near"},
+ {"question": "What is the calorie count of your butter chicken?", "type": "near"},
+ {"question": "Do you offer a subscription plan for monthly meal boxes?", "type": "near"},
+ {"question": "What is the capital of France?", "type": "far"},
+ {"question": "How do I fix a flat bicycle tyre?", "type": "far"},
+ {"question": "Who won the last cricket world cup?", "type": "far"},
+ {"question": "Explain how photosynthesis works.", "type": "far"}
+]
