@@ -1,8 +1,56 @@
 # Zomato Order Intelligence Platform
 
-Capstone project: delivery-time prediction, cancellation risk,
-customer insights and a support assistant.
-All data is synthetic.
+A capstone project on synthetic food-delivery data: a delivery-time (ETA) model, a cancellation-risk classifier with a neural challenger, customer segmentation, anomaly detection, a restaurant recommender, a support assistant with retrieval and guardrails, and a served, monitored, fairness-checked API. All data is synthetic and produced by `data/generate_data.py` (seed 2026).
+
+## Free-path choices I made
+- Python 3.12 on Windows, CPU only. Versions are pinned in `requirements.txt`.
+- Language model (triage, answers, judge): a deterministic stub, as the brief allows (keyword rules for triage, the top retrieved policy text as the answer, a word-overlap judge). Stub results, such as triage accuracy 1.0000, are not evidence of real-world quality.
+- Embeddings: all-MiniLM-L6-v2 (384 dimensions). Re-ranker: cross-encoder/ms-marco-MiniLM-L-6-v2. Vector store: ChromaDB with cosine distance.
+- Docker: not installed on my machine. The Dockerfile is committed but the image was not built; the API was run locally with Uvicorn (see `docs/verification_log.md`).
+
+## Repository layout
+- `data/` generator and generated files, train/test splits
+- `src/` cleaning.py, features.py
+- `scripts/` one script per Part (partA to partE)
+- `reports/` one report per Part
+- `models/` saved pipelines, threshold, neural checkpoint
+- `prompts/`, `guardrails/`, `app/`, `mlops/`, `tests/`, `docs/`, `experiments/`
+- `chroma_store/` and `logs/` are git-ignored and rebuilt by the scripts
+
+## How to reproduce (run from the repository root)
+```
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+set PYTHONPATH=.            (PowerShell: $env:PYTHONPATH=".")
+python data/generate_data.py                      # prints row counts: 12400 orders, 400 duplicates
+python scripts/partA_clean_and_audit.py           # prints cleaned rows: 11960
+python scripts/partB_eta.py                       # ETA model; FINAL test RMSE 4.914 (66.7% below baseline)
+python scripts/partB_cancel.py                    # cancellation model; threshold 0.57
+python scripts/partB_neural.py                    # neural challenger; parameters 4609 = 4609
+python scripts/partC_segments.py                  # K=3 segments, anomalies, recommender
+python scripts/partD_build_index.py               # rebuilds chroma_store, count = 18
+python scripts/partD_retrieval.py
+python scripts/partD_threshold.py
+python scripts/partD_triage.py
+python scripts/partD_guardrails.py
+python scripts/partD_assistant_eval.py
+python scripts/partD_assemble_report.py
+python mlops/drift.py
+python scripts/partE_fairness.py
+python scripts/partE_load_test.py                 # 200 requests, P50/P95/P99
+python mlops/pipeline_gates.py                    # three gates PASS, exit 0
+python tests/api_checks.py                        # ALL API CHECKS PASSED
+python scripts/partE_assemble_report.py
+```
+
+## Run the API
+```
+uvicorn app.main:app --port 8000
+```
+Then open http://127.0.0.1:8000/docs in a browser to try /health, /info, /predict/eta, /predict/cancel-risk and /support/ask.
+
+## Reports and documents
+Reports are in `reports/`; model cards, decision records and the verification log are in `docs/`.
 
 ## Data dictionary: orders.csv (raw, deliberately dirty)
 
@@ -36,3 +84,4 @@ All data is synthetic.
 - anomaly_truth.csv: order_id of 120 injected abnormal orders, used only for scoring.
 - train.csv, test.csv: cleaned orders split 80/20, with is_value_outlier added.
 - train_imputed.csv, test_imputed.csv: the same, with blanks filled using training values.
+
