@@ -47,7 +47,7 @@ python scripts/partE_assemble_report.py
 ```
 uvicorn app.main:app --port 8000
 ```
-Then open http://127.0.0.1:8000/docs in a browser to try /health, /info, /predict/eta, /predict/cancel-risk and /support/ask.
+Then "open /docs on port 8000" in a browser to try /health, /info, /predict/eta, /predict/cancel-risk and /support/ask.
 
 ## Reports and documents
 Reports are in `reports/`; model cards, decision records and the verification log are in `docs/`.
