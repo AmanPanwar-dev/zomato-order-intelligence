@@ -20,8 +20,9 @@ A capstone project on synthetic food-delivery data: a delivery-time (ETA) model,
 ## How to reproduce (run from the repository root)
 ```
 python -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt
-set PYTHONPATH=.            (PowerShell: $env:PYTHONPATH=".")
+.venv\Scripts\activate
+python -m pip install -r requirements.txt
+$env:PYTHONPATH="."            # PowerShell; in Command Prompt use: set PYTHONPATH=.
 python data/generate_data.py                      # prints row counts: 12400 orders, 400 duplicates
 python scripts/partA_clean_and_audit.py           # prints cleaned rows: 11960
 python scripts/partB_eta.py                       # ETA model; FINAL test RMSE 4.914 (66.7% below baseline)
@@ -29,25 +30,25 @@ python scripts/partB_cancel.py                    # cancellation model; threshol
 python scripts/partB_neural.py                    # neural challenger; parameters 4609 = 4609
 python scripts/partC_segments.py                  # K=3 segments, anomalies, recommender
 python scripts/partD_build_index.py               # rebuilds chroma_store, count = 18
-python scripts/partD_retrieval.py
-python scripts/partD_threshold.py
-python scripts/partD_triage.py
-python scripts/partD_guardrails.py
-python scripts/partD_assistant_eval.py
-python scripts/partD_assemble_report.py
-python mlops/drift.py
-python scripts/partE_fairness.py
+python scripts/partD_retrieval.py                 # re-ranked Hit Rate at 3 = 0.8750, MRR = 0.8620
+python scripts/partD_threshold.py                 # chosen similarity threshold 0.25
+python scripts/partD_triage.py                    # stub triage accuracy 1.0000 (both prompts)
+python scripts/partD_guardrails.py                # level 2 injection check precision and recall 1.0000
+python scripts/partD_assistant_eval.py            # needs docs/human_grades.json; mean difference 0.000
+python scripts/partD_assemble_report.py           # assembles reports/partD_support_assistant.md
+python mlops/drift.py                             # distance_km PSI 4.89 on the shifted set
+python scripts/partE_fairness.py                  # selection ratio 0.7812 (flagged below 0.80)
 python scripts/partE_load_test.py                 # 200 requests, P50/P95/P99
 python mlops/pipeline_gates.py                    # three gates PASS, exit 0
 python tests/api_checks.py                        # ALL API CHECKS PASSED
-python scripts/partE_assemble_report.py
+python scripts/partE_assemble_report.py           # assembles the Part E report
 ```
 
 ## Run the API
 ```
 uvicorn app.main:app --port 8000
 ```
-Then "open /docs on port 8000" in a browser to try /health, /info, /predict/eta, /predict/cancel-risk and /support/ask.
+Then open /docs on port 8000 in a browser to try /health, /info, /predict/eta, /predict/cancel-risk and /support/ask.
 
 ## Reports and documents
 Reports are in `reports/`; model cards, decision records and the verification log are in `docs/`.
@@ -84,4 +85,6 @@ Reports are in `reports/`; model cards, decision records and the verification lo
 - anomaly_truth.csv: order_id of 120 injected abnormal orders, used only for scoring.
 - train.csv, test.csv: cleaned orders split 80/20, with is_value_outlier added.
 - train_imputed.csv, test_imputed.csv: the same, with blanks filled using training values.
+
+Note: `scripts/partE_load_test.py` appends its section to `docs/verification_log.md` every time it runs. Run it once; if you rerun it, delete the old "Structured logging and latency" section from the log first.
 
