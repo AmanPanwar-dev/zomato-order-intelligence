@@ -76,8 +76,5 @@ if __name__ == "__main__":
             "### (a) Test set versus training set", ""] + to_md(drift_table(train, test))
     text += ["", f"### (b) Shifted test set (distance +4 km; heavy rain {have} -> {target} of {len(test)} rows)", ""]
     text += to_md(drift_table(train, shifted))
-    import os
-    if os.path.exists("docs/partE_notes.md"):
-        text += ["", open("docs/partE_notes.md", encoding="utf-8").read()]
-    open("reports/partE_parts/2_drift.md", "w", encoding="utf-8").write("\n".join(text) + "\n")
-    print("\n".join(text))
+open("reports/partE_parts/2_drift.md", "w", encoding="utf-8").write("\n".join(text) + "\n")
+print("\n".join(text))
