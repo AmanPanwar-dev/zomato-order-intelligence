@@ -1,4 +1,5 @@
 import json
+import time
 from contextlib import asynccontextmanager
 from typing import Literal
 
@@ -9,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from guardrails.input_guard import check_harmful, check_injection
 from guardrails.output_guard import clean_output
+from mlops.monitoring import metrics, record_error, record_request
 
 ETA_VERSION = "eta-lasso-v1"
 CANCEL_VERSION = "cancel-xgboost-v1"
@@ -76,31 +78,60 @@ def info():
 
 @app.post("/predict/eta")
 def predict_eta(order: Order):
-    minutes = float(state["eta"].predict(to_frame(order))[0])
+    t0 = time.perf_counter()
+    try:
+        minutes = float(state["eta"].predict(to_frame(order))[0])
+    except Exception:
+        record_error((time.perf_counter() - t0) * 1000)
+        raise
+    # a regression gives no probability, so confidence is null for the ETA
+    record_request("/predict/eta", ETA_VERSION, round(minutes, 3), None, (time.perf_counter() - t0) * 1000)
     return {"eta_minutes": minutes, "model_version": ETA_VERSION}
 
 
 @app.post("/predict/cancel-risk")
 def predict_cancel(order: Order):
-    p = float(state["cancel"].predict_proba(to_frame(order))[0, 1])
+    t0 = time.perf_counter()
+    try:
+        p = float(state["cancel"].predict_proba(to_frame(order))[0, 1])
+    except Exception:
+        record_error((time.perf_counter() - t0) * 1000)
+        raise
     t = state["threshold"]
-    return {"cancel_probability": p, "flag": int(p >= t), "threshold": t, "model_version": CANCEL_VERSION}
+    flag = int(p >= t)
+    record_request("/predict/cancel-risk", CANCEL_VERSION, flag, round(max(p, 1 - p), 4),
+                   (time.perf_counter() - t0) * 1000, flag=flag)
+    return {"cancel_probability": p, "flag": flag, "threshold": t, "model_version": CANCEL_VERSION}
+
+
+@app.get("/metrics")
+def get_metrics():
+    return {"total_predictions": metrics.total, "total_errors": metrics.errors,
+            "flagged_share_last_100": metrics.flagged_share(), "latency_ms": metrics.percentiles()}
 
 
 @app.post("/support/ask")
 def support_ask(q: Question):
+    t0 = time.perf_counter()
+
+    def done(resp, confidence=None):
+        record_request("/support/ask", "support-stub-v1",
+                       "refused" if resp["refused"] else "answered", confidence,
+                       (time.perf_counter() - t0) * 1000)
+        return resp
+
     blocked, l1, l2 = check_injection(q.question)
     decisions = {"injection_blocked": blocked, "level1": l1, "level2": l2}
     if blocked:
-        return {"answer": "I can't help with that request.", "refused": True, "sources": [],
-                "guardrails": decisions}
+        return done({"answer": "I can't help with that request.", "refused": True, "sources": [],
+                     "guardrails": decisions})
     action, reply = check_harmful(q.question)
     decisions["harmful_action"] = action
     if action != "allow":
-        return {"answer": reply, "refused": True, "sources": [], "guardrails": decisions}
+        return done({"answer": reply, "refused": True, "sources": [], "guardrails": decisions})
     if state.get("assistant") is None:
-        return {"answer": REFUSAL, "refused": True, "sources": [], "guardrails": decisions}
+        return done({"answer": REFUSAL, "refused": True, "sources": [], "guardrails": decisions})
     res = state["assistant"].answer(q.question)
     decisions["similarity"] = round(float(res["similarity"]), 4)
-    return {"answer": clean_output(res["answer"]), "refused": res["refused"],
-            "sources": res["sources"], "guardrails": decisions}
+    return done({"answer": clean_output(res["answer"]), "refused": res["refused"],
+                 "sources": res["sources"], "guardrails": decisions}, round(float(res["similarity"]), 4))
